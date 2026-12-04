@@ -195,8 +195,9 @@ async function loadCust(){
 }
 function applyProfile(p){S.role=p.role;S.name=p.name;S.title=p.title||'';S.perms=p.perms||[];localStorage.setItem(SKEY,JSON.stringify({...sess,role:S.role,name:S.name,title:S.title,perms:S.perms}))}
 async function login(email,pw){
+  email=email.trim().toLowerCase();if(!email.includes('@'))email+='@blackfox-staff.app';
   const {r,j}=await rawf('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password:pw})});
-  if(!r.ok)throw new Error(j&&j.error_code==='invalid_credentials'?'الإيميل أو كلمة السر غلط':errMsg(j,r));
+  if(!r.ok)throw new Error(j&&j.error_code==='invalid_credentials'?'اسم المستخدم أو كلمة السر غلط':errMsg(j,r));
   sess={access_token:j.access_token,refresh_token:j.refresh_token,uid:j.user.id};localStorage.setItem(SKEY,JSON.stringify(sess));
   const p=await api('/rest/v1/profiles?select=name,role,title,perms,active&id=eq.'+sess.uid);
   if(!p||!p[0]||!p[0].active){doLogout(true);throw new Error('الحساب ده غير مصرح له');}
@@ -235,7 +236,7 @@ const tabOk=t=>({cal:can('cal'),book:can('book'),cafe:can('cafe')||can('stock'),
 
 function viewLogin(){
   return `<div class="login card"><h2 style="justify-content:center">تسجيل دخول الموظفين</h2>
-  <label>الإيميل</label><input id="lg_e" type="email" class="ltr" autocomplete="username" inputmode="email" style="text-align:right">
+  <label>اسم المستخدم</label><input id="lg_e" class="ltr" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="text-align:right">
   <label>كلمة السر</label><input id="lg_p" type="password" class="ltr" autocomplete="current-password" style="text-align:right">
   <div id="lg_err" class="msg err" style="display:none"></div>
   <button class="btn full" id="lg_go" style="margin-top:12px">دخول</button>
@@ -605,20 +606,29 @@ function csv(name,rows){
 
 /* ---- الصلاحيات (للمدير) ---- */
 let usersData=null;
-async function loadUsers(){usersData=await api('/rest/v1/profiles?select=id,name,role,title,perms,active&order=role,name')}
+async function loadUsers(){usersData=await api('/rest/v1/profiles?select=id,name,username,role,title,perms,active&order=role,name')}
 function viewUsers(){
   if(!usersData){loadUsers().then(()=>{if(tab==='usr')render()}).catch(e=>toast(e.message));return '<div class="spin">جارٍ التحميل...</div>'}
-  let h=`<div class="card"><b>👥 صلاحيات الموظفين</b><div class="note">اختار لكل موظف يشوف إيه. التعديل بيتطبق فورًا على جهازه. المدير بيشوف كل حاجة دايمًا.</div><div class="note">لإضافة موظف جديد: اطلب مني أنشئ له حساب (إيميل وكلمة سر)، وبعدها هيظهر هنا وتحدد صلاحياته.</div></div>`;
+  let h=`<div class="card"><b>👥 صلاحيات الموظفين</b><div class="note">اختار لكل موظف يشوف إيه. التعديل بيتطبق فورًا على جهازه. المدير بيشوف كل حاجة دايمًا.</div><button class="btn full" id="addStaff" style="margin-top:10px">＋ إضافة موظف جديد</button></div>`;
   h+=usersData.map(u=>{
     if(u.role==='manager')return `<div class="card"><h2><span>🔑 ${esc(u.name)}</span><span class="tag paid">${esc(u.title||'مدير')}</span></h2><div class="note">صلاحيات كاملة (لا يمكن تعديلها).</div></div>`;
-    return `<div class="card" data-u="${u.id}"><h2><span>👤 ${esc(u.name)}</span><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" data-act ${u.active?'checked':''} style="width:auto"> مفعّل</label></h2>
+    return `<div class="card" data-u="${u.id}"><h2><span>👤 ${esc(u.name)} <small style="color:var(--mut);font-weight:400" class="ltr">${esc(u.username||'')}</small></span><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" data-act ${u.active?'checked':''} style="width:auto"> مفعّل</label></h2>
     <div class="grid2"><div><label>الاسم</label><input data-nm value="${esc(u.name)}"></div><div><label>المسمى</label><input data-ti value="${esc(u.title)}" placeholder="مثال: استقبال"></div></div>
     <label>جاهز (قالب):</label><div class="chips">${Object.keys(PRESETS).map(k=>`<button class="chip" data-pre="${k}">${k}</button>`).join('')}</div>
     ${MODS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin:6px 0"><input type="checkbox" data-pm="${k}" ${(u.perms||[]).includes(k)?'checked':''} style="width:auto">${l}</label>`).join('')}
-    <button class="btn full" data-save style="margin-top:8px">حفظ</button></div>`}).join('');
+    <button class="btn full" data-save style="margin-top:8px">حفظ</button><button class="btn sec full" data-pw style="margin-top:8px">🔑 تغيير كلمة السر</button></div>`}).join('');
   return h;
 }
+function staffForm(){
+  sheet('إضافة موظف جديد',`<label>اسم المستخدم (إنجليزي بدون مسافات)</label><input id="n_u" class="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="reception2" style="text-align:right"><label>كلمة السر (6 حروف على الأقل)</label><input id="n_p" class="ltr" style="text-align:right"><label>الاسم</label><input id="n_n" placeholder="أحمد"><label>المسمى</label><input id="n_t" placeholder="استقبال"><label>جاهز (قالب):</label><div class="chips">${Object.keys(PRESETS).map(k=>`<button class="chip" data-pre="${k}">${k}</button>`).join('')}</div>${MODS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin:6px 0"><input type="checkbox" data-pm="${k}" style="width:auto">${l}</label>`).join('')}<div class="note">سلّم الموظف اسم المستخدم وكلمة السر (مثلاً على واتساب). تقدر تغيّر صلاحياته أو كلمة سره بعد كده.</div><button class="btn full" id="ok" style="margin-top:12px">إنشاء الحساب</button>`,()=>{
+    const m=$('#modal');
+    m.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.pre];m.querySelectorAll('[data-pm]').forEach(x=>x.checked=p.includes(x.dataset.pm));if(!$('#n_t').value&&b.dataset.pre!=='بدون')$('#n_t').value=b.dataset.pre});
+    $('#ok').onclick=async()=>{$('#ok').disabled=true;try{await api('/rest/v1/rpc/create_staff',{method:'POST',body:JSON.stringify({p_username:$('#n_u').value,p_password:$('#n_p').value,p_name:$('#n_n').value,p_title:$('#n_t').value,p_perms:[...m.querySelectorAll('[data-pm]')].filter(x=>x.checked).map(x=>x.dataset.pm)})});m.innerHTML='';await loadUsers();render();toast('تم إنشاء الحساب ✔')}catch(e){toast(e.message);$('#ok').disabled=false}};
+  });
+}
 function bindUsers(){
+  if($('#addStaff'))$('#addStaff').onclick=staffForm;
+  document.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>{const id=b.closest('[data-u]').dataset.u;sheet('تغيير كلمة السر',`<label>كلمة السر الجديدة (6 حروف على الأقل)</label><input id="np" class="ltr" style="text-align:right"><button class="btn full" id="ok" style="margin-top:12px">حفظ</button>`,()=>{$('#ok').onclick=async()=>{$('#ok').disabled=true;try{await api('/rest/v1/rpc/set_staff_password',{method:'POST',body:JSON.stringify({p_id:id,p_password:$('#np').value})});$('#modal').innerHTML='';toast('تم تغيير كلمة السر ✔')}catch(e){toast(e.message);$('#ok').disabled=false}}})});
   document.querySelectorAll('[data-u]').forEach(c=>{
     c.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.pre];c.querySelectorAll('[data-pm]').forEach(x=>x.checked=p.includes(x.dataset.pm));if(!c.querySelector('[data-ti]').value&&b.dataset.pre!=='بدون')c.querySelector('[data-ti]').value=b.dataset.pre});
     c.querySelector('[data-save]').onclick=async()=>{
