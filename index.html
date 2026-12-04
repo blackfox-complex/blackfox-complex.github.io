@@ -84,7 +84,7 @@ input,select,textarea{width:100%;border:1px solid var(--line);border-radius:10px
 .empty{text-align:center;color:var(--mut);padding:18px}
 .ltr{direction:ltr;unicode-bidi:embed}
 
-header .logo{height:46px;display:block}
+header .logo{height:54px;display:block}
 .hbtn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:6px 10px;font:inherit;font-size:12px}
 .sub{color:var(--mut);opacity:1}
 .login{max-width:380px;margin:24px auto}
@@ -125,6 +125,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let S={cfg:{...DEF_CFG},bookings:[],payments:[],stock:[],cafeItems:[],stockLog:[],mode:'staff',role:null,name:''};
 let sess=null;try{sess=JSON.parse(localStorage.getItem(SKEY))}catch(e){}
 let loaded=false,lastMeta=null,busy=false;
+const MODS=[['cal','التقويم اليومي'],['book','الحجوزات (إنشاء وإلغاء)'],['pay','المدفوعات'],['cafe','كاشير الكافيه'],['stock','المخزن وأصناف الكافيه'],['rep','التقارير'],['settings','الأسعار والإعدادات']];
+const PRESETS={'استقبال':['cal','book','pay','cafe'],'كافيه':['cafe','stock'],'محاسب':['rep'],'بدون':[]};
+S.perms=[];S.title='';
+const can=p=>S.role==='manager'||(S.perms||[]).includes(p);
 async function rawf(path,o,token){
   const h={apikey:AK,'Content-Type':'application/json',...(o.headers||{})};
   if(token)h.Authorization='Bearer '+token;
@@ -159,7 +163,7 @@ const mapBk=b=>{const {payments,...x}=b;x.total=+x.total;return x};
 function pitchPrice(start,hrs,cfg=S.cfg){let t=0;for(let h=start;h<start+hrs;h++)t+=h<cfg.morningEnd?cfg.pitchMorning:cfg.pitchEvening;return t}
 async function loadAll(){
   const T=todayStr();
-  const [meta,bk,cf,py,st,ci,lg,cg]=await Promise.all([
+  const [meta,bk,cf,py,st,ci,lg,cg,pf]=await Promise.all([
     api('/rest/v1/meta?select=changed'),
     getAll(`/rest/v1/bookings?select=*,payments(*)&unit=neq.cafe&date=gte.${addDays(T,-30)}&date=lte.${addDays(T,400)}&order=date`),
     getAll(`/rest/v1/bookings?select=*,payments(*)&unit=eq.cafe&date=gte.${addDays(T,-7)}&date=lte.${T}`),
@@ -167,7 +171,10 @@ async function loadAll(){
     getAll('/rest/v1/stock?order=name'),
     getAll('/rest/v1/cafe_items?order=name'),
     api('/rest/v1/stock_log?order=created_at.desc&limit=30'),
-    api('/rest/v1/config?select=data&id=eq.1')]);
+    api('/rest/v1/config?select=data&id=eq.1'),
+    api('/rest/v1/profiles?select=name,role,title,perms,active&id=eq.'+sess.uid)]);
+  if(!pf||!pf[0]||!pf[0].active){doLogout(true);throw new Error('الحساب ده غير مصرح له')}
+  applyProfile(pf[0]);
   lastMeta=meta&&meta[0]&&meta[0].changed;
   const all=bk.concat(cf);const pm=new Map();
   all.forEach(b=>(b.payments||[]).forEach(p=>pm.set(p.id,mapPay(p))));py.forEach(p=>pm.set(p.id,mapPay(p)));
@@ -186,13 +193,14 @@ async function loadCust(){
   S.bookings=av.j.map((a,i)=>({id:'a'+i,unit:a.unit,date:a.date,start:a.start,hrs:a.hrs,session:a.session,adult:a.tickets||0,child:0,part:a.part,status:'active',name:'',phone:'',total:0}));
   loaded=true;
 }
+function applyProfile(p){S.role=p.role;S.name=p.name;S.title=p.title||'';S.perms=p.perms||[];localStorage.setItem(SKEY,JSON.stringify({...sess,role:S.role,name:S.name,title:S.title,perms:S.perms}))}
 async function login(email,pw){
   const {r,j}=await rawf('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password:pw})});
   if(!r.ok)throw new Error(j&&j.error_code==='invalid_credentials'?'الإيميل أو كلمة السر غلط':errMsg(j,r));
   sess={access_token:j.access_token,refresh_token:j.refresh_token,uid:j.user.id};localStorage.setItem(SKEY,JSON.stringify(sess));
-  const p=await api('/rest/v1/profiles?select=name,role&id=eq.'+sess.uid);
-  if(!p||!p[0]){doLogout(true);throw new Error('الحساب ده غير مصرح له');}
-  S.role=p[0].role;S.name=p[0].name;localStorage.setItem(SKEY,JSON.stringify({...sess,role:S.role,name:S.name}));
+  const p=await api('/rest/v1/profiles?select=name,role,title,perms,active&id=eq.'+sess.uid);
+  if(!p||!p[0]||!p[0].active){doLogout(true);throw new Error('الحساب ده غير مصرح له');}
+  applyProfile(p[0]);
 }
 function doLogout(silent){sess=null;localStorage.removeItem(SKEY);loaded=false;S.role=null;S.bookings=[];S.payments=[];S.stock=[];S.cafeItems=[];S.stockLog=[];repCache=null;$('#modal').innerHTML='';if(!silent)render()}
 async function pollMeta(){
@@ -222,10 +230,11 @@ const pitchIsMorning=h=>h<S.cfg.morningEnd;
 /* ============ واجهة ============ */
 let tab='cal',date=todayStr(),calUnit='all',custUnit='pitch',custDate=todayStr(),repRange=7,paySearch='';
 const $=s=>document.querySelector(s);
-const STAFF_TABS=[['cal','📅','اليوم'],['book','📋','الحجوزات'],['cafe','☕','الكافيه'],['pay','💵','المدفوعات'],['rep','📊','التقارير']];
+const STAFF_TABS=[['cal','📅','اليوم'],['book','📋','الحجوزات'],['cafe','☕','الكافيه'],['pay','💵','المدفوعات'],['rep','📊','التقارير'],['usr','👥','الصلاحيات']];
+const tabOk=t=>({cal:can('cal'),book:can('book'),cafe:can('cafe')||can('stock'),pay:can('pay'),rep:can('rep')||can('settings'),usr:S.role==='manager'})[t];
 
 function viewLogin(){
-  return `<div class="login card"><img src="${LOGO}" alt="Black Fox"><h2 style="justify-content:center">تسجيل دخول الموظفين</h2>
+  return `<div class="login card"><h2 style="justify-content:center">تسجيل دخول الموظفين</h2>
   <label>الإيميل</label><input id="lg_e" type="email" class="ltr" autocomplete="username" inputmode="email" style="text-align:right">
   <label>كلمة السر</label><input id="lg_p" type="password" class="ltr" autocomplete="current-password" style="text-align:right">
   <div id="lg_err" class="msg err" style="display:none"></div>
@@ -248,18 +257,20 @@ function render(){
     app.innerHTML=viewCust();bindCust();return;
   }
   if(!sess){hr_.innerHTML='';$('#subL').textContent='نظام إدارة النادي · بالجنيه المصري · توقيت القاهرة';$('#roleBox').textContent='';$('#nav').style.display='none';app.innerHTML=viewLogin();bindLogin();return}
-  if(!S.role){S.role=sess.role||null;S.name=sess.name||''}
+  if(!S.role){S.role=sess.role||null;S.name=sess.name||'';S.title=sess.title||'';S.perms=sess.perms||[]}
   hr_.innerHTML=`<button class="hbtn" id="lo">خروج</button>`;$('#lo').onclick=()=>doLogout();
-  $('#subL').textContent='أهلاً '+S.name+' · '+(roleN[S.role]||'');$('#roleBox').textContent='';
+  $('#subL').textContent='أهلاً '+S.name+(S.title?' · '+S.title:'');$('#roleBox').textContent='';
   if(!loaded){$('#nav').style.display='none';app.innerHTML='<div class="spin">جارٍ التحميل...</div>';loadAll().then(render).catch(e=>{app.innerHTML='<div class="empty">تعذر التحميل: '+esc(e.message)+'<br><br><button class="btn" onclick="render()">إعادة المحاولة</button></div>'});return}
-  const tabs=STAFF_TABS.filter(t=>t[0]!=='rep'||S.role==='manager');
-  if(tab==='rep'&&S.role!=='manager')tab='cal';
+  const tabs=STAFF_TABS.filter(t=>tabOk(t[0]));
+  if(!tabs.length){$('#nav').style.display='none';app.innerHTML='<div class="empty">الحساب ده لسه معندوش صلاحيات. كلّم المدير يفعّلها لك.</div>';return}
+  if(!tabs.some(t=>t[0]===tab))tab=tabs[0][0];
+  if(tab==='cafe'){if(cafeSub==='pos'&&!can('cafe'))cafeSub='stock';if(cafeSub!=='pos'&&!can('stock'))cafeSub='pos'}
   $('#nav').style.display='flex';
   $('#nav').innerHTML=tabs.map(t=>`<button data-t="${t[0]}" class="${tab===t[0]?'on':''}"><span>${t[1]}</span>${t[2]}</button>`).join('');
-  $('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();scrollTo(0,0)});
-  app.innerHTML=({cal:viewCal,book:viewBook,cafe:viewCafe,pay:viewPay,rep:viewRep}[tab])()+
-   (tab==='cal'||tab==='book'?'<button class="fab" id="fab">＋</button>':'');
-  ({cal:bindCal,book:bindBook,cafe:bindCafe,pay:bindPay,rep:bindRep}[tab])();
+  $('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;if(tab==='usr')usersData=null;render();scrollTo(0,0)});
+  app.innerHTML=({cal:viewCal,book:viewBook,cafe:viewCafe,pay:viewPay,rep:viewRep,usr:viewUsers}[tab])()+
+   ((tab==='cal'||tab==='book')&&can('book')?'<button class="fab" id="fab">＋</button>':'');
+  ({cal:bindCal,book:bindBook,cafe:bindCafe,pay:bindPay,rep:bindRep,usr:bindUsers}[tab])();
   const f=$('#fab');if(f)f.onclick=()=>openNew(calUnit==='all'||calUnit==='cafe'?'pitch':calUnit,date);
 }
 window.addEventListener('hashchange',()=>{loaded=false;scrollTo(0,0);render()});
@@ -312,7 +323,7 @@ function bindCal(){
   bindDate('dt',()=>date,v=>date=v);
   document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{calUnit=c.dataset.u;render()});
   document.querySelectorAll('[data-open]').forEach(e=>e.onclick=()=>openDetail(e.dataset.open));
-  document.querySelectorAll('[data-new]').forEach(e=>e.onclick=()=>openNew(e.dataset.new,date,{h:+e.dataset.h,s:e.dataset.s,p:e.dataset.p}));
+  if(can('book'))document.querySelectorAll('[data-new]').forEach(e=>e.onclick=()=>openNew(e.dataset.new,date,{h:+e.dataset.h,s:e.dataset.s,p:e.dataset.p}));
 }
 
 /* ---- قائمة الحجوزات ---- */
@@ -423,8 +434,8 @@ function openDetail(id){
   ${b.status!=='active'?'<div class="msg info">الحجز ده ملغي</div>':''}
   <h2 style="margin-top:12px;font-size:14px">سجل الدفعات</h2>
   ${ps.map(p=>`<div class="li"><div>${p.amount<0?'استرداد':'دفعة'} · ${METHODS[p.method]}<small>${p.date}</small></div><b style="color:${p.amount<0?'var(--bad)':'var(--ok)'}">${money(p.amount)}</b></div>`).join('')||'<div class="note">لسه مفيش دفعات</div>'}
-  ${b.status==='active'&&remOf(b)>0?`<div class="grid2" style="margin-top:8px"><div><label>مبلغ الدفعة</label><input type="number" id="pa" value="${remOf(b)}" inputmode="numeric"></div><div><label>الطريقة</label><select id="pm">${Object.entries(METHODS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div></div><button class="btn full" id="addp" style="margin-top:8px">تسجيل دفعة</button>`:''}
-  ${b.status==='active'?`<button class="btn bad full" id="cn" style="margin-top:10px">إلغاء الحجز</button>`:''}
+  ${b.status==='active'&&remOf(b)>0&&can('pay')?`<div class="grid2" style="margin-top:8px"><div><label>مبلغ الدفعة</label><input type="number" id="pa" value="${remOf(b)}" inputmode="numeric"></div><div><label>الطريقة</label><select id="pm">${Object.entries(METHODS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div></div><button class="btn full" id="addp" style="margin-top:8px">تسجيل دفعة</button>`:''}
+  ${b.status==='active'&&can('book')?`<button class="btn bad full" id="cn" style="margin-top:10px">إلغاء الحجز</button>`:''}
   <div class="note">سياسة الإلغاء (تجريبية): الملعب وحمام السباحة بدون رسوم · عربون القاعة بيتقرر من المدير وقت الإلغاء.</div></div></div>`;
   $('#cl').onclick=()=>m.innerHTML='';$('#bg').onclick=e=>{if(e.target.id==='bg')m.innerHTML=''};
   if($('#addp'))$('#addp').onclick=async()=>{const a=Math.min(+$('#pa').value||0,remOf(b));if(a<=0)return;$('#addp').disabled=true;busy=true;try{await api('/rest/v1/payments',{method:'POST',body:JSON.stringify({booking_id:id,unit:b.unit,date:todayStr(),amount:a,method:$('#pm').value})});await loadAll();busy=false;render();openDetail(id);toast('تم تسجيل الدفعة ✔')}catch(e){busy=false;toast(e.message);$('#addp').disabled=false}};
@@ -437,11 +448,11 @@ function openDetail(id){
 
 /* ---- الكافيه: كاشير + الأصناف + المخزن ---- */
 let cart={},cafeMethod='cash',cafeSub='pos';
-const isM=()=>S.role==='manager';
+const isM=()=>can('stock');
 const stockOf=id=>S.stock.find(s=>s.id===id);
 function stockState(s){return s.qty<=0?['out','منتهي','#dc2626']:s.qty<=s.min?['low','قارب على الانتهاء','#d97706']:['ok','متوفر','#16a34a']}
 const fmtQ=n=>String(Math.round(n*100)/100);
-function cafeTabs(){return `<div class="chips">${[['pos','🧾 الكاشير'],['items','🍽️ الأصناف'],['stock','📦 المخزن']].map(([k,l])=>{const bad=k==='stock'?S.stock.filter(s=>s.qty<=s.min).length:0;return `<button class="chip ${cafeSub===k?'on':''}" data-cs="${k}">${l}${bad?' <b style="color:#fca5a5">('+bad+')</b>':''}</button>`}).join('')}</div>`}
+function cafeTabs(){return `<div class="chips">${[['pos','🧾 الكاشير'],['items','🍽️ الأصناف'],['stock','📦 المخزن']].filter(([k])=>k==='pos'?can('cafe'):can('stock')).map(([k,l])=>{const bad=k==='stock'?S.stock.filter(s=>s.qty<=s.min).length:0;return `<button class="chip ${cafeSub===k?'on':''}" data-cs="${k}">${l}${bad?' <b style="color:#fca5a5">('+bad+')</b>':''}</button>`}).join('')}</div>`}
 function viewCafe(){
   if(cafeSub==='items')return cafeTabs()+viewCafeItems();
   if(cafeSub==='stock')return cafeTabs()+viewCafeStock();
@@ -562,7 +573,8 @@ function repData(){
 }
 function viewRep(){
   const D=repData();let body='';
-  if(!D){loadRep();body='<div class="spin">جارٍ حساب التقرير...</div>'}
+  if(!can('rep')){body=''}
+  else if(!D){loadRep();body='<div class="spin">جارٍ حساب التقرير...</div>'}
   else{
   const {out,from,T}=D;const tot=Object.values(out).reduce((a,x)=>a+x.rev,0),max=Math.max(1,...Object.values(out).map(x=>x.rev));
   const cash=Object.values(out).reduce((a,x)=>a+x.cash,0);
@@ -572,22 +584,49 @@ function viewRep(){
   <div class="note">الملعب: ساعات محجوزة ÷ ساعات التشغيل · حمام السباحة: تذاكر ÷ السعة · القاعة: فترات محجوزة ÷ فترتين في اليوم</div></div>
   <div class="card"><h2>تفاصيل لكل وحدة</h2>${Object.entries(out).map(([u,x])=>`<div class="li"><div><b>${UNITS[u].ic} ${UNITS[u].n}</b><small>${x.count} ${u==='cafe'?'فاتورة':'حجز'} · قيمة الحجوزات ${money(x.booked)}</small></div><div style="text-align:left"><b>${money(x.rev)}</b><small>كاش ${money(x.cash)} · إنستا ${money(x.insta)}</small></div></div>`).join('')}</div>`;
   }
-  return `<div class="chips">${[[1,'اليوم'],[7,'آخر 7 أيام'],[30,'آخر 30 يوم']].map(([k,l])=>`<button class="chip ${repRange===k?'on':''}" data-r="${k}">${l}</button>`).join('')}</div>${body}
-  <div class="card"><h2>تصدير</h2><div class="grid2"><button class="btn sec" id="x1">⬇ الحجوزات CSV</button><button class="btn sec" id="x2">⬇ الدفعات CSV</button></div>
-  ${D?`<button class="btn sec full" id="x3" style="margin-top:8px">⬇ ملخص الوحدات CSV (${D.from} → ${D.T})</button>`:''}</div>
-  <div class="card"><h2>الأسعار والإعدادات</h2><div class="grid2">${[['pitchMorning','الملعب صباحي (قبل 5م)'],['pitchEvening','الملعب مسائي'],['poolAdult','تذكرة حمام سباحة بالغ'],['poolChild','تذكرة حمام سباحة طفل'],['poolCap','سعة حمام السباحة لكل فترة'],['hallFull','القاعة يوم كامل'],['hallAM','القاعة صباحي'],['hallPM','القاعة مسائي'],['depositPct','نسبة العربون %']].map(([k,l])=>`<div><label>${l}</label><input type="number" data-cfg="${k}" value="${S.cfg[k]}" inputmode="numeric"></div>`).join('')}</div>
-  <div class="note">تغيير الأسعار بيأثر على الحجوزات الجديدة بس، وبيظهر على كل الأجهزة.</div></div>`;
+  return (can('rep')?`<div class="chips">${[[1,'اليوم'],[7,'آخر 7 أيام'],[30,'آخر 30 يوم']].map(([k,l])=>`<button class="chip ${repRange===k?'on':''}" data-r="${k}">${l}</button>`).join('')}</div>`:'')+body+
+  (can('rep')?`<div class="card"><h2>تصدير</h2><div class="grid2"><button class="btn sec" id="x1">⬇ الحجوزات CSV</button><button class="btn sec" id="x2">⬇ الدفعات CSV</button></div>
+  ${D?`<button class="btn sec full" id="x3" style="margin-top:8px">⬇ ملخص الوحدات CSV (${D.from} → ${D.T})</button>`:''}</div>`:'')+
+  (can('settings')?`<div class="card"><h2>الأسعار والإعدادات</h2><div class="grid2">${[['pitchMorning','الملعب صباحي (قبل 5م)'],['pitchEvening','الملعب مسائي'],['poolAdult','تذكرة حمام سباحة بالغ'],['poolChild','تذكرة حمام سباحة طفل'],['poolCap','سعة حمام السباحة لكل فترة'],['hallFull','القاعة يوم كامل'],['hallAM','القاعة صباحي'],['hallPM','القاعة مسائي'],['depositPct','نسبة العربون %']].map(([k,l])=>`<div><label>${l}</label><input type="number" data-cfg="${k}" value="${S.cfg[k]}" inputmode="numeric"></div>`).join('')}</div>
+  <div class="note">تغيير الأسعار بيأثر على الحجوزات الجديدة بس، وبيظهر على كل الأجهزة.</div></div>`:'');
 }
 function bindRep(){
   document.querySelectorAll('[data-r]').forEach(c=>c.onclick=()=>{repRange=+c.dataset.r;render()});
   document.querySelectorAll('[data-cfg]').forEach(i=>i.onchange=async()=>{const old=S.cfg[i.dataset.cfg];S.cfg[i.dataset.cfg]=+i.value||0;try{await api('/rest/v1/config?id=eq.1',{method:'PATCH',body:JSON.stringify({data:S.cfg})});toast('تم الحفظ ✔')}catch(e){S.cfg[i.dataset.cfg]=old;i.value=old;toast(e.message)}});
-  $('#x1').onclick=async()=>{try{const bk=await getAll('/rest/v1/bookings?select=*,payments(*)&order=date');csv('bookings.csv',[['الرقم','الوحدة','التاريخ','التفاصيل','العميل','الموبايل','الحالة','الإجمالي','المدفوع','المتبقي'],...bk.map(r=>{const paid=(r.payments||[]).reduce((a,p)=>a+ +p.amount,0),b=mapBk(r);return [b.id,UNITS[b.unit].s,b.date,descB(b),b.name,b.phone,b.status==='active'?'نشط':'ملغي',b.total,paid,b.status==='active'?Math.max(0,b.total-paid):0]})])}catch(e){toast(e.message)}};
-  $('#x2').onclick=async()=>{try{const py=(await getAll('/rest/v1/payments?order=date')).map(mapPay);csv('payments.csv',[['الرقم','رقم الحجز','الوحدة','التاريخ','المبلغ','الطريقة'],...py.map(p=>[p.id,p.bid,UNITS[p.unit].s,p.date,p.amount,METHODS[p.method]])])}catch(e){toast(e.message)}};
+  if($('#x1'))$('#x1').onclick=async()=>{try{const bk=await getAll('/rest/v1/bookings?select=*,payments(*)&order=date');csv('bookings.csv',[['الرقم','الوحدة','التاريخ','التفاصيل','العميل','الموبايل','الحالة','الإجمالي','المدفوع','المتبقي'],...bk.map(r=>{const paid=(r.payments||[]).reduce((a,p)=>a+ +p.amount,0),b=mapBk(r);return [b.id,UNITS[b.unit].s,b.date,descB(b),b.name,b.phone,b.status==='active'?'نشط':'ملغي',b.total,paid,b.status==='active'?Math.max(0,b.total-paid):0]})])}catch(e){toast(e.message)}};
+  if($('#x2'))$('#x2').onclick=async()=>{try{const py=(await getAll('/rest/v1/payments?order=date')).map(mapPay);csv('payments.csv',[['الرقم','رقم الحجز','الوحدة','التاريخ','المبلغ','الطريقة'],...py.map(p=>[p.id,p.bid,UNITS[p.unit].s,p.date,p.amount,METHODS[p.method]])])}catch(e){toast(e.message)}};
   if($('#x3'))$('#x3').onclick=()=>{const {out}=repData();csv('units-summary.csv',[['الوحدة','عدد الحجوزات','قيمة الحجوزات','التحصيل','كاش','إنستا باي','الإشغال %'],...Object.entries(out).map(([u,x])=>[UNITS[u].n,x.count,x.booked,x.rev,x.cash,x.insta,x.occ==null?'':Math.round(x.occ*100)])])};
 }
 function csv(name,rows){
   const t='\ufeff'+rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast('تم التصدير ✔');
+}
+
+
+/* ---- الصلاحيات (للمدير) ---- */
+let usersData=null;
+async function loadUsers(){usersData=await api('/rest/v1/profiles?select=id,name,role,title,perms,active&order=role,name')}
+function viewUsers(){
+  if(!usersData){loadUsers().then(()=>{if(tab==='usr')render()}).catch(e=>toast(e.message));return '<div class="spin">جارٍ التحميل...</div>'}
+  let h=`<div class="card"><b>👥 صلاحيات الموظفين</b><div class="note">اختار لكل موظف يشوف إيه. التعديل بيتطبق فورًا على جهازه. المدير بيشوف كل حاجة دايمًا.</div><div class="note">لإضافة موظف جديد: اطلب مني أنشئ له حساب (إيميل وكلمة سر)، وبعدها هيظهر هنا وتحدد صلاحياته.</div></div>`;
+  h+=usersData.map(u=>{
+    if(u.role==='manager')return `<div class="card"><h2><span>🔑 ${esc(u.name)}</span><span class="tag paid">${esc(u.title||'مدير')}</span></h2><div class="note">صلاحيات كاملة (لا يمكن تعديلها).</div></div>`;
+    return `<div class="card" data-u="${u.id}"><h2><span>👤 ${esc(u.name)}</span><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" data-act ${u.active?'checked':''} style="width:auto"> مفعّل</label></h2>
+    <div class="grid2"><div><label>الاسم</label><input data-nm value="${esc(u.name)}"></div><div><label>المسمى</label><input data-ti value="${esc(u.title)}" placeholder="مثال: استقبال"></div></div>
+    <label>جاهز (قالب):</label><div class="chips">${Object.keys(PRESETS).map(k=>`<button class="chip" data-pre="${k}">${k}</button>`).join('')}</div>
+    ${MODS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin:6px 0"><input type="checkbox" data-pm="${k}" ${(u.perms||[]).includes(k)?'checked':''} style="width:auto">${l}</label>`).join('')}
+    <button class="btn full" data-save style="margin-top:8px">حفظ</button></div>`}).join('');
+  return h;
+}
+function bindUsers(){
+  document.querySelectorAll('[data-u]').forEach(c=>{
+    c.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.pre];c.querySelectorAll('[data-pm]').forEach(x=>x.checked=p.includes(x.dataset.pm));if(!c.querySelector('[data-ti]').value&&b.dataset.pre!=='بدون')c.querySelector('[data-ti]').value=b.dataset.pre});
+    c.querySelector('[data-save]').onclick=async()=>{
+      const body={name:c.querySelector('[data-nm]').value.trim()||'موظف',title:c.querySelector('[data-ti]').value.trim(),active:c.querySelector('[data-act]').checked,perms:[...c.querySelectorAll('[data-pm]')].filter(x=>x.checked).map(x=>x.dataset.pm)};
+      c.querySelector('[data-save]').disabled=true;
+      try{await api('/rest/v1/profiles?id=eq.'+c.dataset.u,{method:'PATCH',body:JSON.stringify(body)});await loadUsers();render();toast('تم الحفظ ✔')}catch(e){toast(e.message);c.querySelector('[data-save]').disabled=false}
+    };
+  });
 }
 
 /* ---- صفحة العميل (قراءة فقط) ---- */
