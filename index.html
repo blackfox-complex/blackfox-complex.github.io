@@ -122,6 +122,9 @@ main,#app,.card,.sheet,.sheetbg,header,nav,.chips,.datebar,.grid2,.pills,.cafegr
 .chips{max-width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;flex-wrap:nowrap;scrollbar-width:none}
 .chips::-webkit-scrollbar{height:0;display:none}
 .chips>*{flex:0 0 auto}
+.chips{scroll-snap-type:x proximity;scroll-padding-inline:2px;padding-inline:2px}
+.chips>*{scroll-snap-align:start}
+.chips.of{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 30px),transparent)}
 h2{flex-wrap:wrap;row-gap:4px}
 h2>span{min-width:0}
 .li>div,.sum>*,.kpi,.pill,.hbar>*,.slot .b,.slot .tag{min-width:0}
@@ -281,7 +284,7 @@ function hallAt(date,part,ignore){return dayB(date,'hall').find(b=>b.id!==ignore
 const pitchIsMorning=h=>h<S.cfg.morningEnd;
 
 /* ============ واجهة ============ */
-let tab='cal',date=todayStr(),calUnit='all',custUnit='pitch',custDate=todayStr(),repRange=7,paySearch='';
+let tab='cal',date=todayStr(),calUnit='all',custUnit='pitch',custDate=todayStr(),custPicked=false,repRange=7,paySearch='';
 const $=s=>document.querySelector(s);
 const STAFF_TABS=[['cal','📅','اليوم'],['book','📋','الحجوزات'],['cafe','☕','الكافيه'],['pay','💵','المدفوعات'],['rep','📊','التقارير'],['usr','👥','الصلاحيات']];
 const tabOk=t=>({cal:can('cal'),book:can('book'),cafe:can('cafe')||can('stock'),pay:can('pay'),rep:can('rep')||can('settings'),usr:S.role==='manager'})[t];
@@ -693,6 +696,7 @@ function bindUsers(){
 
 /* ---- صفحة العميل (قراءة فقط) ---- */
 function viewCust(){
+  if(!custPicked&&custDate!==todayStr())custDate=todayStr();
   const days=range(0,7).map(i=>addDays(todayStr(),i));
   let h=`<div class="card" style="background:#ecfeff"><b>أهلاً بيك 👋</b><div class="note" style="color:#155e75">دي المواعيد المتاحة حاليًا (بتتحدّث تلقائيًا). الحجز بيتم عن طريق الاستقبال (كاش أو إنستا باي).</div></div>
   <div class="chips">${['pitch','pool','hall'].map(u=>`<button class="chip ${custUnit===u?'on':''}" data-cu="${u}">${UNITS[u].ic} ${UNITS[u].s}</button>`).join('')}</div>
@@ -706,7 +710,7 @@ function viewCust(){
 }
 function bindCust(){
   document.querySelectorAll('[data-cu]').forEach(c=>c.onclick=()=>{custUnit=c.dataset.cu;render()});
-  document.querySelectorAll('[data-cd]').forEach(c=>c.onclick=()=>{custDate=c.dataset.cd;render()});
+  document.querySelectorAll('[data-cd]').forEach(c=>c.onclick=()=>{custDate=c.dataset.cd;custPicked=true;render()});
 }
 function toast(t){const e=document.createElement('div');e.textContent=t;e.style.cssText='position:fixed;top:70px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 18px;border-radius:99px;z-index:50;font-size:14px';document.body.appendChild(e);setTimeout(()=>e.remove(),1800)}
 
@@ -840,6 +844,9 @@ bindCafe=function(){
     });
   }
 };
+
+/* chips strip: fade the cut edge only when the row actually overflows */
+const _rnd0=render;render=function(){_rnd0();document.querySelectorAll('.chips').forEach(c=>c.classList.toggle('of',c.scrollWidth>c.clientWidth+2));};
 
 render();
 </script>
