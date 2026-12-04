@@ -85,6 +85,24 @@ input,select,textarea{width:100%;border:1px solid var(--line);border-radius:10px
 .ltr{direction:ltr;unicode-bidi:embed}
 
 .sub{display:none!important}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{min-height:100%}
+body{font-size:16px;min-height:100vh;min-height:100dvh;overflow-x:hidden;padding-bottom:calc(84px + env(safe-area-inset-bottom));padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+input,select,textarea{font-size:16px!important;min-height:46px}
+input[type=checkbox]{min-height:0;width:22px!important;height:22px}
+main{padding:10px 10px 12px;max-width:760px;width:100%}
+.card{padding:14px;border-radius:16px}
+.note{font-size:13px}
+.slot .b small,.li small,.kpi span,label{font-size:13px}
+.chip{font-size:14px;padding:8px 14px}
+.btn,.datebar button{min-height:44px}
+.btn.sm{min-height:36px}
+nav button{font-size:12px;min-height:52px}
+.fab{bottom:calc(76px + env(safe-area-inset-bottom))}
+.sheet{max-height:92vh;max-height:92dvh;padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+#app.login-wrap{min-height:calc(100dvh - 90px);display:flex;align-items:center;justify-content:center}
+.login{width:100%;max-width:440px;margin:0 auto}
+.cafegrid button,.pill{min-height:56px}
 header{padding-top:calc(10px + env(safe-area-inset-top))!important;padding-bottom:8px!important}
 header .row{min-height:58px}
 header .logo{max-width:72vw;object-fit:contain}
@@ -254,14 +272,14 @@ function bindLogin(){
 function render(){
   S.mode=location.hash==='#customer'?'cust':'staff';
   const roleN={manager:'مدير',reception:'استقبال'};
-  const hr_=$('#hdrR'),app=$('#app');
+  const hr_=$('#hdrR'),app=$('#app');app.className='';
   if(S.mode==='cust'){
     hr_.innerHTML=`<a class="hbtn" href="#" style="text-decoration:none">دخول الموظفين</a>`;$('#subL').textContent='المواعيد المتاحة · بالجنيه المصري · توقيت القاهرة';$('#roleBox').textContent='';
     $('#nav').style.display='none';
     if(!loaded){app.innerHTML='<div class="spin">جارٍ التحميل...</div>';loadCust().then(render).catch(()=>{app.innerHTML='<div class="empty">تعذر تحميل المواعيد. جرّب تاني.</div>'});return}
     app.innerHTML=viewCust();bindCust();return;
   }
-  if(!sess){hr_.innerHTML='';$('#subL').textContent='نظام إدارة النادي · بالجنيه المصري · توقيت القاهرة';$('#roleBox').textContent='';$('#nav').style.display='none';app.innerHTML=viewLogin();bindLogin();return}
+  if(!sess){hr_.innerHTML='';$('#subL').textContent='نظام إدارة النادي · بالجنيه المصري · توقيت القاهرة';$('#roleBox').textContent='';$('#nav').style.display='none';app.className='login-wrap';app.innerHTML=viewLogin();bindLogin();return}
   if(!S.role){S.role=sess.role||null;S.name=sess.name||'';S.title=sess.title||'';S.perms=sess.perms||[]}
   hr_.innerHTML=`<button class="hbtn" id="lo">خروج</button>`;$('#lo').onclick=()=>doLogout();
   $('#subL').textContent='أهلاً '+S.name+(S.title?' · '+S.title:'');$('#roleBox').textContent='';
