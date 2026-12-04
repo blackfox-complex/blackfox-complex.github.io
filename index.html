@@ -177,7 +177,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let S={cfg:{...DEF_CFG},bookings:[],payments:[],stock:[],cafeItems:[],stockLog:[],mode:'staff',role:null,name:''};
 let sess=null;try{sess=JSON.parse(localStorage.getItem(SKEY))}catch(e){}
 let loaded=false,lastMeta=null,busy=false;
-const MODS=[['cal','التقويم اليومي'],['book','الحجوزات (إنشاء وإلغاء)'],['pay','المدفوعات'],['cafe','كاشير الكافيه'],['stock','المخزن وأصناف الكافيه'],['rep','التقارير'],['settings','الأسعار والإعدادات']];
+const MODS=[['cal','التقويم اليومي'],['book','الحجوزات (إنشاء)'],['pay','المدفوعات'],['cancel','الإلغاء والاسترداد'],['cafe','كاشير الكافيه'],['stock','المخزن وأصناف الكافيه'],['rep','التقارير'],['settings','الأسعار والإعدادات']];
 const PRESETS={'استقبال':['cal','book','pay','cafe'],'كافيه':['cafe','stock'],'محاسب':['rep'],'بدون':[]};
 S.perms=[];S.title='';
 const can=p=>S.role==='manager'||(S.perms||[]).includes(p);
@@ -710,7 +710,138 @@ function bindCust(){
 }
 function toast(t){const e=document.createElement('div');e.textContent=t;e.style.cssText='position:fixed;top:70px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 18px;border-radius:99px;z-index:50;font-size:14px';document.body.appendChild(e);setTimeout(()=>e.remove(),1800)}
 
-$('#hlogo').src=LOGO;render();
+$('#hlogo').src=LOGO;
+/* ================= manager-only: cancel / void invoice / refund + audit ================= */
+const CANC=()=>can('cancel');
+const AUDACT={cancel_booking:'إلغاء حجز',cancel_cafe:'إلغاء فاتورة كافيه',refund:'استرداد'};
+const refundedOf=pid=>(S.audit||[]).filter(a=>a.action==='refund'&&a.detail&&a.detail.refund_of===pid).reduce((s,a)=>s+(+a.amount||0),0);
+const refundLeft=(b,p)=>Math.max(0,Math.min(p.amount-refundedOf(p.id),paidOf(b)));
+const REASONS=['العميل ألغى','طلب من العميل (ظرف طارئ)','تغيير الموعد','خطأ في الحجز','عدم سداد العربون','فاتورة غلط','أخرى'];
+const fmtTs=ts=>{try{return new Date(ts).toLocaleString('ar-EG-u-nu-latn',{timeZone:'Africa/Cairo',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return String(ts||'')}};
+S.audit=S.audit||[];
+
+const _loadAll=loadAll;
+loadAll=async function(){
+  await _loadAll();
+  S.audit=[];
+  if(CANC()){
+    try{S.audit=(await api('/rest/v1/audit_log?select=id,ts,actor_name,action,booking_id,payment_id,unit,amount,reason,detail&order=ts.desc&limit=200'))||[]}catch(e){S.audit=[]}
+  }
+};
+const _doLogout=doLogout;
+doLogout=function(s){_doLogout(s);S.audit=[]};
+
+function auditRows(bid){
+  const rows=(S.audit||[]).filter(a=>a.booking_id===bid);
+  if(!rows.length)return '';
+  return '<h2 style="margin-top:12px;font-size:14px">سجل الإلغاء والاسترداد</h2>'+rows.map(a=>`<div class="li"><div><b>${AUDACT[a.action]||esc(a.action)}</b><small>${esc(a.actor_name||'')} · ${fmtTs(a.ts)}${a.reason?' · '+esc(a.reason):''}</small></div>${a.amount?`<b style="color:var(--bad)">${money(a.amount)}</b>`:''}</div>`).join('');
+}
+
+function cancelSheet(b){
+  const paid=paidOf(b),m=$('#modal');
+  m.innerHTML=`<div class="sheetbg" id="bg"><div class="sheet"><h3><span>${b.unit==='cafe'?'إلغاء فاتورة':'إلغاء حجز'} · ${esc(b.name)}</span><button class="btn sec sm" id="cl">رجوع</button></h3>
+  <div class="sum"><span>الإجمالي</span><b>${money(b.total)}</b></div><div class="sum"><span>المدفوع</span><b>${money(paid)}</b></div>
+  <label>سبب الإلغاء</label><select id="cz_r">${(b.unit==='cafe'?['فاتورة غلط','طلب العميل إلغاء','مشكلة في الطلب','أخرى']:REASONS).map(v=>`<option>${v}</option>`).join('')}</select>
+  <label>تفاصيل إضافية (اختياري)</label><input id="cz_n" placeholder="مثال: ظرف عائلي">
+  ${paid>0?`<label>مبلغ الاسترداد (أقصى ${money(paid)})</label><input type="number" id="cz_f" inputmode="numeric" value="${paid}"><label>طريقة رد المبلغ</label><select id="cz_m">${Object.entries(METHODS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>`:'<div class="msg info">مفيش مبلغ مدفوع، فمفيش استرداد.</div>'}
+  <div id="cz_e" class="msg err" style="display:none"></div>
+  <button class="btn bad full" id="cz_ok" style="margin-top:12px">تأكيد الإلغاء</button>
+  <div class="note">الإلغاء بيرجّع الميعاد متاح تاني وبيظهر في التقارير. الاسترداد بيتسجل كمبلغ منفصل، مش تعديل على الدفعة الأصلية.</div></div></div>`;
+  $('#cl').onclick=()=>openDetail(b.id);
+  $('#bg').onclick=e=>{if(e.target.id==='bg')openDetail(b.id)};
+  $('#cz_ok').onclick=async()=>{
+    const btn=$('#cz_ok'),er=$('#cz_e');btn.disabled=true;btn.textContent='جارٍ الإلغاء...';busy=true;
+    const reason=($('#cz_r').value||'')+($('#cz_n').value.trim()?' · '+$('#cz_n').value.trim():'');
+    const rf=$('#cz_f')?Math.max(0,+$('#cz_f').value||0):0;
+    const meth=$('#cz_m')?$('#cz_m').value:'cash';
+    try{
+      await api('/rest/v1/rpc/cancel_booking',{method:'POST',body:JSON.stringify({p_id:b.id,p_reason:reason,p_refund:rf,p_method:meth})});
+      busy=false;repCache=null;await loadAll();$('#modal').innerHTML='';render();toast('تم الإلغاء ✔');
+    }catch(e){busy=false;er.style.display='block';er.textContent=e.message;btn.disabled=false;btn.textContent='تأكيد الإلغاء'}
+  };
+}
+
+function refundSheet(b,p){
+  const used=refundedOf(p.id),left=refundLeft(b,p),m=$('#modal');
+  m.innerHTML=`<div class="sheetbg" id="bg"><div class="sheet"><h3><span>استرداد · ${esc(b.name)}</span><button class="btn sec sm" id="cl">رجوع</button></h3>
+  <div class="sum"><span>الدفعة</span><b>${money(p.amount)} · ${METHODS[p.method]}</b></div>
+  <div class="sum"><span>اترد منها قبل كده</span><b>${money(used)}</b></div>
+  <div class="sum big"><span>المتاح للاسترداد</span><span>${money(left)}</span></div>
+  <label>مبلغ الاسترداد</label><input type="number" id="rf_a" inputmode="numeric" value="${left}">
+  <label>سبب الاسترداد</label><select id="rf_r">${['إلغاء الحجز','تعويض عن مشكلة','دفعة مكررة','مبلغ زيادة','أخرى'].map(v=>`<option>${v}</option>`).join('')}</select>
+  <label>تفاصيل إضافية (اختياري)</label><input id="rf_n" placeholder="مثال: دفعة اتدفعت مرتين">
+  <label>طريقة رد المبلغ</label><select id="rf_m">${Object.entries(METHODS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
+  <div id="rf_e" class="msg err" style="display:none"></div>
+  <button class="btn bad full" id="rf_ok" style="margin-top:12px">تأكيد الاسترداد</button>
+  <div class="note">بيتسجل مبلغ سالب في سجل الدفعات ومربوط بالدفعة الأصلية، والإجماليات بتتظبط لوحدها.</div></div></div>`;
+  $('#cl').onclick=()=>openDetail(b.id);
+  $('#bg').onclick=e=>{if(e.target.id==='bg')openDetail(b.id)};
+  $('#rf_ok').onclick=async()=>{
+    const btn=$('#rf_ok'),er=$('#rf_e');btn.disabled=true;btn.textContent='جارٍ التسجيل...';busy=true;
+    const amt=+$('#rf_a').value||0;
+    const reason=($('#rf_r').value||'')+($('#rf_n').value.trim()?' · '+$('#rf_n').value.trim():'');
+    try{
+      if(amt<=0)throw new Error('اكتب مبلغ الاسترداد');
+      if(amt>left)throw new Error('أقصى مبلغ ${left}');
+      await api('/rest/v1/rpc/refund_payment',{method:'POST',body:JSON.stringify({p_payment_id:p.id,p_amount:amt,p_reason:reason,p_method:$('#rf_m').value})});
+      busy=false;repCache=null;await loadAll();$('#modal').innerHTML='';render();toast('تم تسجيل الاسترداد ✔');
+    }catch(e){busy=false;er.style.display='block';er.textContent=e.message;btn.disabled=false;btn.textContent='تأكيد الاسترداد'}
+  };
+}
+
+const _openDetail=openDetail;
+openDetail=function(id){
+  const b=S.bookings.find(x=>x.id===id);if(!b)return;
+  const m=$('#modal'),ps=S.payments.filter(p=>p.bid===id),paid=paidOf(b);
+  m.innerHTML=`<div class="sheetbg" id="bg"><div class="sheet"><h3><span>${UNITS[b.unit].ic} ${esc(b.name)}</span><button class="btn sec sm" id="cl">إغلاق</button></h3>
+  <div class="sum"><span>التاريخ</span><b>${fmtDate(b.date)}</b></div><div class="sum"><span>التفاصيل</span><b>${descB(b)}</b></div>
+  ${b.phone?`<div class="sum"><span>الموبايل</span><b class="ltr">${esc(b.phone)}</b></div>`:''}
+  ${b.unit==='hall'?`<div class="sum"><span>عدد الحضور</span><b>${b.guests}</b></div>`:''}
+  <div class="sum"><span>الإجمالي</span><b>${money(b.total)}</b></div><div class="sum"><span>المدفوع</span><b>${money(paid)}</b></div>
+  <div class="sum big"><span>المتبقي</span><span style="color:${remOf(b)?'var(--bad)':'var(--ok)'}">${money(remOf(b))}</span></div>
+  ${b.status!=='active'?'<div class="msg info">الحجز ده ملغي</div>':''}
+  <h2 style="margin-top:12px;font-size:14px">سجل الدفعات</h2>
+  ${ps.map(p=>`<div class="li"><div>${p.amount<0?'استرداد':'دفعة'} · ${METHODS[p.method]}<small>${p.date}</small></div><div style="display:flex;gap:6px;align-items:center"><b style="color:${p.amount<0?'var(--bad)':'var(--ok)'}">${money(p.amount)}</b>${CANC()&&p.amount>0&&refundLeft(b,p)>0?`<button class="btn sec sm" data-rf="${p.id}">استرداد</button>`:''}</div></div>`).join('')||'<div class="note">لسه مفيش دفعات</div>'}
+  ${b.status==='active'&&remOf(b)>0&&can('pay')?`<div class="grid2" style="margin-top:8px"><div><label>مبلغ الدفعة</label><input type="number" id="pa" value="${remOf(b)}" inputmode="numeric"></div><div><label>الطريقة</label><select id="pm">${Object.entries(METHODS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div></div><button class="btn full" id="addp" style="margin-top:8px">تسجيل دفعة</button>`:''}
+  ${b.status==='active'&&CANC()?`<button class="btn bad full" id="cn" style="margin-top:10px">${b.unit==='cafe'?'إلغاء الفاتورة واسترداد المبلغ':'إلغاء الحجز'}</button>`:''}
+  ${auditRows(id)}
+  <div class="note">سياسة الإلغاء (تجريبية): الملعب وحمام السباحة بدون رسوم · عربون القاعة بيتقرر من المدير وقت الإلغاء.</div></div></div>`;
+  $('#cl').onclick=()=>m.innerHTML='';
+  $('#bg').onclick=e=>{if(e.target.id==='bg')m.innerHTML=''};
+  if($('#addp'))$('#addp').onclick=async()=>{const a=Math.min(+$('#pa').value||0,remOf(b));if(a<=0)return;$('#addp').disabled=true;busy=true;try{await api('/rest/v1/payments',{method:'POST',body:JSON.stringify({booking_id:id,unit:b.unit,date:todayStr(),amount:a,method:$('#pm').value})});await loadAll();busy=false;render();openDetail(id);toast('تم تسجيل الدفعة ✔')}catch(e){busy=false;toast(e.message);$('#addp').disabled=false}};
+  if($('#cn'))$('#cn').onclick=()=>cancelSheet(b);
+  document.querySelectorAll('[data-rf]').forEach(btn=>btn.onclick=()=>{const p=S.payments.find(x=>x.id===btn.dataset.rf);if(p)refundSheet(b,p)});
+};
+
+function auditCard(){
+  if(!CANC())return '';
+  const rows=(S.audit||[]).slice(0,40);
+  return `<div class="card"><h2><span>🧾 سجل الإلغاءات والاستردادات</span><span class="note">${rows.length} حركة</span></h2>
+  ${rows.map(a=>`<div class="li"><div><b>${AUDACT[a.action]||esc(a.action)}${a.unit?' · '+UNITS[a.unit].s:''}</b><small>${esc(a.actor_name||'')} · ${fmtTs(a.ts)}${a.reason?' · '+esc(a.reason):''}</small></div>${a.amount?`<b style="color:var(--bad)">${money(a.amount)}</b>`:''}</div>`).join('')||'<div class="empty">مفيش إلغاءات ولا استردادات</div>'}
+  <div class="note">بيتسجل فيها مين عمل الإلغاء أو الاسترداد وإمتى وليه.</div></div>`;
+}
+const _viewRep=viewRep;
+viewRep=function(){
+  const h=_viewRep(),card=auditCard();
+  if(!card)return h;
+  const marker='<div class="card"><h2>الإيراد لكل وحدة</h2>';
+  const i=h.indexOf(marker);
+  return i<0?(h+card):(h.slice(0,i)+card+h.slice(i));
+};
+
+const _bindCafe=bindCafe;
+bindCafe=function(){
+  _bindCafe();
+  const card=[...document.querySelectorAll('#app .card')].find(c=>/مبيعات النهارده/.test(c.textContent||''));
+  if(card){
+    const sales=dayB(todayStr(),'cafe').reverse().slice(0,15);
+    [...card.children].filter(el=>el.classList&&el.classList.contains('li')).forEach((el,i)=>{
+      if(sales[i]){el.style.cursor='pointer';el.onclick=()=>openDetail(sales[i].id)}
+    });
+  }
+};
+
+render();
 </script>
 </body>
 </html>
