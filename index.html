@@ -742,7 +742,7 @@ function bindTableOrders(){
       const bk={unit:'cafe',date:todayStr(),items:items.map(it=>it.name+(it.qty>1?' ×'+it.qty:'')).join(' + '),name:'كافيه · ترابيزة '+(o.table_label||''),phone:'',status:'active',total,note:''};
       const r=await api('/rest/v1/bookings',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(bk)});
       const bid=r[0].id;
-      await api('/rest/v1/payments',{method:'POST',body:JSON.stringify({bid,unit:'cafe',date:todayStr(),amount:total,method:cafeMethod})});
+      await api('/rest/v1/payments',{method:'POST',body:JSON.stringify({booking_id:bid,unit:'cafe',date:todayStr(),amount:total,method:cafeMethod})});
       for(const it of items){const src=S.cafeItems.find(x=>x.id===it.id);const st=src&&src.stockId?stockOf(src.stockId):null;
         if(st){const d=src.per*it.qty;await api('/rest/v1/stock?id=eq.'+st.id,{method:'PATCH',body:JSON.stringify({qty:Math.max(0,Math.round((st.qty-d)*1000)/1000)})});
           await api('/rest/v1/stock_log',{method:'POST',body:JSON.stringify({date:todayStr(),stock_id:st.id,delta:-d,why:'بيع: '+src.name})});st.qty=Math.max(0,Math.round((st.qty-d)*1000)/1000)}}
