@@ -759,23 +759,22 @@ function bindTables(){
     });
   };
 }
+const convBusy=new Set();
 function bindTableOrders(){
   document.querySelectorAll('[data-oc]').forEach(b=>b.onclick=async()=>{
     const o=openOrders().find(x=>x.id===b.dataset.oc);if(!o)return;
+    if(convBusy.has(o.id))return;
+    convBusy.add(o.id);
     b.disabled=true;b.textContent='جارٍ التحويل...';
     try{
-      const items=o.items||[];
-      const total=items.reduce((a,it)=>a+it.price*it.qty,0);
-      const bk={unit:'cafe',date:todayStr(),items:items.map(it=>it.name+(it.qty>1?' ×'+it.qty:'')).join(' + '),name:'كافيه · ترابيزة '+(o.table_label||''),phone:'',status:'active',total,note:''};
-      const r=await api('/rest/v1/bookings',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(bk)});
-      const bid=r[0].id;
-      await api('/rest/v1/payments',{method:'POST',body:JSON.stringify({booking_id:bid,unit:'cafe',date:todayStr(),amount:total,method:cafeMethod})});
-      for(const it of items){const src=S.cafeItems.find(x=>x.id===it.id);const st=src&&src.stockId?stockOf(src.stockId):null;
-        if(st){const d=src.per*it.qty;await api('/rest/v1/stock?id=eq.'+st.id,{method:'PATCH',body:JSON.stringify({qty:Math.max(0,Math.round((st.qty-d)*1000)/1000)})});
-          await api('/rest/v1/stock_log',{method:'POST',body:JSON.stringify({date:todayStr(),stock_id:st.id,delta:-d,why:'بيع: '+src.name})});st.qty=Math.max(0,Math.round((st.qty-d)*1000)/1000)}}
-      await api('/rest/v1/cafe_orders?id=eq.'+o.id,{method:'PATCH',body:JSON.stringify({status:'paid',paid:true,booking_id:bid,closed_at:new Date().toISOString()})});
-      await loadOrders();render();toast('تم تحويل طلب ترابيزة '+(o.table_label||'')+' لفاتورة ✔');
-    }catch(e){b.disabled=false;b.textContent='تحويل لفاتورة';toast(e.message)}
+      const r=await api('/rest/v1/rpc/convert_cafe_order',{method:'POST',body:JSON.stringify({p_order_id:o.id,p_method:cafeMethod})});
+      await loadOrders();render();
+      toast(r&&r.already?'الطلب ده كان محوّل قبل كده — الفاتورة موجودة':'تم تحويل طلب ترابيزة '+(o.table_label||'')+' لفاتورة ✔');
+    }catch(e){
+      if(!document.body.contains(b)){try{await loadOrders();render()}catch(x){}}
+      else{b.disabled=false;b.textContent='تحويل لفاتورة'}
+      toast(e.message);
+    }finally{convBusy.delete(o.id)}
   });
   document.querySelectorAll('[data-ocx]').forEach(b=>b.onclick=()=>{
     const o=openOrders().find(x=>x.id===b.dataset.ocx);if(!o)return;
