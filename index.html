@@ -124,7 +124,8 @@ header .logo{height:54px;display:block}
 .spin{text-align:center;color:var(--mut);padding:30px}
 
 /* ---- width hardening: nothing may push the page sideways ---- */
-html,body{width:100%;max-width:100%;overflow-x:hidden}
+html,body{width:100%;max-width:100%;overflow-x:hidden;overscroll-behavior-x:none}
+@supports (overflow:clip){html,body{overflow-x:clip}}
 *{min-width:0}
 img,svg,video,canvas{max-width:100%}
 main,#app,.card,.sheet,.sheetbg,header,nav,.chips,.datebar,.grid2,.pills,.cafegrid,.li,.sum,.hbar,.msg,.kpi{max-width:100%}
@@ -360,6 +361,7 @@ function render(){
    ((tab==='cal'||tab==='book')&&can('book')?'<button class="fab" id="fab">＋</button>':'');
   ({cal:bindCal,book:bindBook,cafe:bindCafe,pay:bindPay,rep:bindRep,usr:bindUsers}[tab])();
   const f=$('#fab');if(f)f.onclick=()=>openNew(calUnit==='all'||calUnit==='cafe'?'pitch':calUnit,date);
+  fitGuard();
 }
 window.addEventListener('hashchange',()=>{loaded=false;scrollTo(0,0);render()});
 function dateBar(id,val){return `<div class="datebar"><button class="ic" data-d="1" id="${id}n">›</button><input type="date" id="${id}" value="${val}"><button class="ic" data-d="-1" id="${id}p">‹</button><button class="btn sm" id="${id}t">اليوم</button></div><div class="note" style="margin:-4px 0 8px;font-weight:700;color:var(--ink)">${fmtDate(val)}${val===todayStr()?' (النهارده)':''}</div>`}
@@ -1039,7 +1041,28 @@ function bindCust(){
   document.querySelectorAll('[data-cu]').forEach(c=>c.onclick=()=>{custUnit=c.dataset.cu;render()});
   document.querySelectorAll('[data-cd]').forEach(c=>c.onclick=()=>{custDate=c.dataset.cd;custPicked=true;render()});
 }
-function toast(t){const e=document.createElement('div');e.textContent=t;e.style.cssText='position:fixed;top:70px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 18px;border-radius:99px;z-index:50;font-size:14px';document.body.appendChild(e);setTimeout(()=>e.remove(),1800)}
+/* ---- sideways safety: if any element ever pokes past the screen, pull it back ---- */
+function fitGuard(){
+  requestAnimationFrame(()=>{
+    const W=document.documentElement.clientWidth;if(!W)return;
+    let n=0;
+    const skip=el=>{let a=el.parentElement;while(a&&a!==document.body){const st=getComputedStyle(a);if(/auto|scroll/.test(st.overflowX))return true;a=a.parentElement}return false};
+    document.querySelectorAll('body *').forEach(el=>{
+      if(el.__fit)return;
+      const r=el.getBoundingClientRect();if(!r.width&&!r.height)return;
+      if(r.right<=W+1&&r.left>=-1)return;
+      const st=getComputedStyle(el);
+      if(st.position==='fixed'||st.position==='absolute')return;
+      if(skip(el))return;
+      el.style.maxWidth='100%';el.__fit=1;n++;
+    });
+    if(n)console.log('fitGuard: pulled '+n+' element(s) back inside');
+  });
+}
+window.addEventListener('resize',fitGuard);
+window.addEventListener('orientationchange',()=>setTimeout(fitGuard,250));
+
+function toast(t){const e=document.createElement('div');e.textContent=t;e.style.cssText='position:fixed;top:70px;left:50%;transform:translateX(-50%);max-width:calc(100% - 28px);text-align:center;background:#111;color:#fff;padding:10px 18px;border-radius:99px;z-index:50;font-size:14px';document.body.appendChild(e);setTimeout(()=>e.remove(),1800)}
 
 $('#hlogo').src=LOGO;
 /* ================= manager-only: cancel / void invoice / refund + audit ================= */
