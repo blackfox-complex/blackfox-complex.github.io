@@ -320,7 +320,7 @@ function render(){
   }
   if(!sess){hr_.innerHTML='';$('#subL').textContent='نظام إدارة النادي · بالجنيه المصري · توقيت القاهرة';$('#roleBox').textContent='';$('#nav').style.display='none';app.className='login-wrap';app.innerHTML=viewLogin();bindLogin();return}
   if(!S.role){S.role=sess.role||null;S.name=sess.name||'';S.title=sess.title||'';S.perms=sess.perms||[]}
-  hr_.innerHTML=`<button class="hbtn" id="lo">خروج</button>`;$('#lo').onclick=()=>doLogout();
+  hr_.innerHTML=`<button class="hbtn" id="myPw" title="تغيير كلمة السر" style="font-size:12px;padding:8px 10px">كلمة السر</button><button class="hbtn" id="lo">خروج</button>`;$('#myPw').onclick=()=>selfPwSheet();$('#lo').onclick=()=>doLogout();
   $('#subL').textContent='أهلاً '+S.name+(S.title?' · '+S.title:'');$('#roleBox').textContent='';
   if(!loaded){$('#nav').style.display='none';app.innerHTML='<div class="spin">جارٍ التحميل...</div>';loadAll().then(render).catch(e=>{app.innerHTML='<div class="empty">تعذر التحميل: '+esc(e.message)+'<br><br><button class="btn" onclick="render()">إعادة المحاولة</button></div>'});return}
   const tabs=STAFF_TABS.filter(t=>tabOk(t[0]));
@@ -541,6 +541,40 @@ function viewCafeStock(){
   <div class="card"><h2>آخر الحركات</h2>${[...S.stockLog].reverse().slice(0,12).map(l=>{const s=stockOf(l.sid);return `<div class="li"><div>${esc(s?s.name:'(محذوف)')}<small>${l.date} · ${esc(l.why)}</small></div><b style="color:${l.delta<0?'var(--bad)':'var(--ok)'}">${l.delta>0?'+':''}${fmtQ(l.delta)}</b></div>`}).join('')||'<div class="empty">لسه مفيش حركات</div>'}</div>`;
 }
 async function act(fn,okMsg,onFail){busy=true;try{await fn();await loadAll();repCache=null;busy=false;$('#modal').innerHTML='';render();toast(okMsg)}catch(e){busy=false;toast(e.message);onFail&&onFail();try{await loadAll();}catch(x){}}}
+async function selfPwGo(btn,err,done,op,np){
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
+  try{
+    const r=await fetch(SB+'/rest/v1/rpc/change_own_password',{method:'POST',signal:ctl.signal,headers:{apikey:AK,'Content-Type':'application/json',Authorization:'Bearer '+(sess&&sess.access_token)},body:JSON.stringify({p_old:op,p_new:np})});
+    const tx=await r.text();let j=null;try{j=tx?JSON.parse(tx):null}catch(e){}
+    if(!r.ok)throw new Error(errMsg(j,r));
+    btn.textContent='تم الحفظ';done.textContent='تم تغيير كلمة السر ✔';done.style.display='block';toast('تم تغيير كلمة السر ✔');
+    const m=$('#modal'),mine=m.firstElementChild;setTimeout(()=>{if(m.firstElementChild===mine)m.innerHTML=''},1500);
+  }catch(e){
+    done.style.display='none';
+    err.textContent=(e&&e.name==='AbortError')?'السيرفر ماردّش في الوقت، جرّب تاني':((e&&e.message)||'تعذّر الحفظ، جرّب تاني');
+    err.style.display='block';btn.disabled=false;btn.textContent='حفظ';
+  }finally{clearTimeout(to)}
+}
+function selfPwSheet(){
+  sheet('تغيير كلمة السر',`
+    <div class="note" style="margin-top:0">كلمة سرك انت. اكتب كلمة السر الحالية الأول.</div>
+    <label>كلمة السر الحالية</label><div class="pw"><input id="sp_old" type="password" class="ltr" autocomplete="current-password" data-pwt style="text-align:right"></div>
+    <label>كلمة السر الجديدة (6 حروف على الأقل)</label><div class="pw"><input id="sp_new" type="password" class="ltr" autocomplete="new-password" data-pwt style="text-align:right"></div>
+    <div id="sp_err" class="msg err" style="display:none"></div>
+    <div id="sp_done" class="msg ok" style="display:none"></div>
+    <button class="btn full" id="ok" style="margin-top:12px">حفظ</button>`,()=>{
+    const err=$('#sp_err'),done=$('#sp_done'),btn=$('#ok');
+    const bad=t=>{done.style.display='none';err.textContent=t;err.style.display='block'};
+    btn.onclick=()=>{
+      err.style.display='none';done.style.display='none';
+      const op=$('#sp_old').value,np=$('#sp_new').value;
+      if(!op){bad('اكتب كلمة السر الحالية الأول');$('#sp_old').focus();return}
+      if(np.length<6){bad('كلمة السر الجديدة لازم 6 حروف على الأقل');$('#sp_new').focus();return}
+      btn.disabled=true;btn.textContent='جارٍ الحفظ...';
+      selfPwGo(btn,err,done,op,np);
+    };
+  });
+}
 function sheet(title,body,onbind){const m=$('#modal');m.innerHTML=`<div class="sheetbg" id="bg"><div class="sheet"><h3><span>${title}</span><button class="btn sec sm" id="cl">إغلاق</button></h3>${body}</div></div>`;$('#cl').onclick=()=>m.innerHTML='';$('#bg').onclick=e=>{if(e.target.id==='bg')m.innerHTML=''};onbind&&onbind()}
 function itemForm(id){
   const it=id?S.cafeItems.find(x=>x.id===id):{name:'',price:'',stockId:'',per:1};
@@ -724,27 +758,7 @@ function bindUsers(){
       };
     });
   });
-  document.querySelectorAll('[data-self]').forEach(b=>b.onclick=()=>{
-    sheet('تغيير كلمة السر',`
-      <div class="note" style="margin-top:0">كلمة سرك انت. اكتب كلمة السر الحالية الأول.</div>
-      <label>كلمة السر الحالية</label><div class="pw"><input id="sp_old" type="password" class="ltr" autocomplete="current-password" data-pwt style="text-align:right"></div>
-      <label>كلمة السر الجديدة (6 حروف على الأقل)</label><div class="pw"><input id="sp_new" type="password" class="ltr" autocomplete="new-password" data-pwt style="text-align:right"></div>
-      <div id="sp_err" class="msg err" style="display:none"></div>
-      <div id="sp_done" class="msg ok" style="display:none"></div>
-      <button class="btn full" id="ok" style="margin-top:12px">حفظ</button>`,()=>{
-      const err=$('#sp_err'),done=$('#sp_done'),btn=$('#ok');
-      const bad=t=>{done.style.display='none';err.textContent=t;err.style.display='block'};
-      btn.onclick=()=>{
-        err.style.display='none';done.style.display='none';
-        const op=$('#sp_old').value,np=$('#sp_new').value;
-        if(!op){bad('اكتب كلمة السر الحالية الأول');$('#sp_old').focus();return}
-        if(np.length<6){bad('كلمة السر الجديدة لازم 6 حروف على الأقل');$('#sp_new').focus();return}
-        btn.disabled=true;btn.textContent='جارٍ الحفظ...';
-        const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
-        pwSave(btn,err,done,ctl,to,'change_own_password',{p_old:op,p_new:np},'تم تغيير كلمة السر ✔',()=>{const m=$('#modal'),mine=m.firstElementChild;setTimeout(()=>{if(m.firstElementChild===mine)m.innerHTML=''},1500)});
-      };
-    });
-  });
+  document.querySelectorAll('[data-self]').forEach(b=>b.onclick=()=>selfPwSheet());
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
     const card=b.closest('[data-u]');const id=card.dataset.u;
     const uname=((card.querySelector('small.ltr')||{}).textContent||'').trim();
