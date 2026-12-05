@@ -163,6 +163,12 @@ input,select,textarea{max-width:100%}
 .pwt svg{width:20px;height:20px;display:block}
 .pwt:active{opacity:.55}
 
+/* phone: filter/tab rows wrap onto a second line instead of running off the screen */
+@media (max-width:560px){
+.chips{flex-wrap:wrap;overflow-x:visible;overflow-y:visible;scroll-snap-type:none;padding-inline:0}
+.chips.of{-webkit-mask-image:none;mask-image:none}
+.chips>*{flex:0 0 auto}
+}
 #qrprint{display:none}
 @media print{body>*{display:none!important}#qrprint{display:block!important}#qrprint .qcard{border:0}}
 .qcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center}
