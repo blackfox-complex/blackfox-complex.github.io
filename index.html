@@ -34,7 +34,8 @@ main{padding:12px;max-width:760px;margin:auto}
 .btn.full{width:100%}
 .chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}
 .chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;white-space:nowrap;font:inherit;font-size:13px}
-.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700;box-shadow:inset 0 0 0 1px var(--ink)}
+.prehint{font-size:12px;font-weight:400;color:var(--mut);background:#f2f2f2;border:1px dashed var(--line);border-radius:99px;padding:1px 8px;margin-inline-start:6px}
 .slot{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:6px;background:#fff;width:100%;text-align:right;font:inherit;color:inherit}
 .slot .t{width:58px;font-weight:700;font-size:13px;direction:ltr;text-align:center;color:var(--mut)}
 .slot .b{flex:1;min-width:0}
@@ -904,6 +905,16 @@ function csv(name,rows){
 
 
 /* ---- الصلاحيات (للمدير) ---- */
+function preSync(box){
+  const chips=[...box.querySelectorAll('[data-pre]')];
+  if(!chips.length)return;
+  const on=[...box.querySelectorAll('[data-pm]')].filter(x=>x.checked).map(x=>x.dataset.pm).sort().join(',');
+  let hit=null;
+  for(const k of Object.keys(PRESETS)){if([...PRESETS[k]].sort().join(',')===on){hit=k;break}}
+  chips.forEach(b=>b.classList.toggle('on',b.dataset.pre===hit));
+  const hint=box.querySelector('[data-prehint]');
+  if(hint)hint.hidden=!!hit;
+}
 let usersData=null;
 async function loadUsers(){usersData=await api('/rest/v1/profiles?select=id,name,username,role,title,perms,active&order=role,name')}
 function viewUsers(){
@@ -913,15 +924,16 @@ function viewUsers(){
     if(u.role==='manager')return `<div class="card"><h2><span>🔑 ${esc(u.name)}</span><span class="tag paid">${esc(u.title||'مدير')}</span></h2><div class="note">صلاحيات كاملة (لا يمكن تعديلها).</div><button class="btn sec full" data-self style="margin-top:8px">🔑 تغيير كلمة السر</button></div>`;
     return `<div class="card" data-u="${u.id}"><h2><span>👤 ${esc(u.name)} <small style="color:var(--mut);font-weight:400" class="ltr">${esc(u.username||'')}</small></span><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" data-act ${u.active?'checked':''} style="width:auto"> مفعّل</label></h2>
     <div class="grid2"><div><label>الاسم</label><input data-nm value="${esc(u.name)}"></div><div><label>المسمى</label><input data-ti value="${esc(u.title)}" placeholder="مثال: استقبال"></div></div>
-    <label>جاهز (قالب):</label><div class="chips">${Object.keys(PRESETS).map(k=>`<button class="chip" data-pre="${k}">${k}</button>`).join('')}</div>
+    <label>جاهز (قالب): <span class="prehint" data-prehint hidden>صلاحيات مخصصة</span></label><div class="chips">${Object.keys(PRESETS).map(k=>`<button class="chip" data-pre="${k}">${k}</button>`).join('')}</div>
     ${MODS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin:6px 0"><input type="checkbox" data-pm="${k}" ${(u.perms||[]).includes(k)?'checked':''} style="width:auto">${l}</label>`).join('')}
     <button class="btn full" data-save style="margin-top:8px">حفظ</button><button class="btn sec full" data-pw style="margin-top:8px">🔑 تغيير كلمة السر</button><button class="btn sec full" data-del style="margin-top:8px;border-color:var(--bad);color:var(--bad)">🗑️ حذف الموظف</button></div>`}).join('');
   return h;
 }
 function staffForm(){
-  sheet('إضافة موظف جديد',`<label>اسم المستخدم (إنجليزي بدون مسافات)</label><input id="n_u" class="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="reception2" style="text-align:right"><label>كلمة السر (6 حروف على الأقل)</label><div class="pw"><input id="n_p" type="password" class="ltr" autocomplete="new-password" data-pwt style="text-align:right"></div><label>الاسم</label><input id="n_n" placeholder="أحمد"><label>المسمى</label><input id="n_t" placeholder="استقبال"><label>جاهز (قالب):</label><div class="chips">${Object.keys(PRESETS).map(k=>`<button class="chip" data-pre="${k}">${k}</button>`).join('')}</div>${MODS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin:6px 0"><input type="checkbox" data-pm="${k}" style="width:auto">${l}</label>`).join('')}<div class="note">سلّم الموظف اسم المستخدم وكلمة السر (مثلاً على واتساب). تقدر تغيّر صلاحياته أو كلمة سره بعد كده.</div><button class="btn full" id="ok" style="margin-top:12px">إنشاء الحساب</button>`,()=>{
+  sheet('إضافة موظف جديد',`<label>اسم المستخدم (إنجليزي بدون مسافات)</label><input id="n_u" class="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="reception2" style="text-align:right"><label>كلمة السر (6 حروف على الأقل)</label><div class="pw"><input id="n_p" type="password" class="ltr" autocomplete="new-password" data-pwt style="text-align:right"></div><label>الاسم</label><input id="n_n" placeholder="أحمد"><label>المسمى</label><input id="n_t" placeholder="استقبال"><label>جاهز (قالب): <span class="prehint" data-prehint hidden>صلاحيات مخصصة</span></label><div class="chips">${Object.keys(PRESETS).map(k=>`<button class="chip" data-pre="${k}">${k}</button>`).join('')}</div>${MODS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin:6px 0"><input type="checkbox" data-pm="${k}" style="width:auto">${l}</label>`).join('')}<div class="note">سلّم الموظف اسم المستخدم وكلمة السر (مثلاً على واتساب). تقدر تغيّر صلاحياته أو كلمة سره بعد كده.</div><button class="btn full" id="ok" style="margin-top:12px">إنشاء الحساب</button>`,()=>{
     const m=$('#modal');
-    m.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.pre];m.querySelectorAll('[data-pm]').forEach(x=>x.checked=p.includes(x.dataset.pm));if(!$('#n_t').value&&b.dataset.pre!=='بدون')$('#n_t').value=b.dataset.pre});
+    m.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.pre];m.querySelectorAll('[data-pm]').forEach(x=>x.checked=p.includes(x.dataset.pm));if(!$('#n_t').value&&b.dataset.pre!=='بدون')$('#n_t').value=b.dataset.pre;preSync(m)});
+    m.querySelectorAll('[data-pm]').forEach(x=>x.onchange=()=>preSync(m));preSync(m);
     $('#ok').onclick=async()=>{$('#ok').disabled=true;try{await api('/rest/v1/rpc/create_staff',{method:'POST',body:JSON.stringify({p_username:$('#n_u').value,p_password:$('#n_p').value,p_name:$('#n_n').value,p_title:$('#n_t').value,p_perms:[...m.querySelectorAll('[data-pm]')].filter(x=>x.checked).map(x=>x.dataset.pm)})});m.innerHTML='';await loadUsers();render();toast('تم إنشاء الحساب ✔')}catch(e){toast(e.message);$('#ok').disabled=false}};
   });
 }
@@ -986,7 +998,8 @@ function bindUsers(){
     });
   });
   document.querySelectorAll('[data-u]').forEach(c=>{
-    c.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.pre];c.querySelectorAll('[data-pm]').forEach(x=>x.checked=p.includes(x.dataset.pm));if(!c.querySelector('[data-ti]').value&&b.dataset.pre!=='بدون')c.querySelector('[data-ti]').value=b.dataset.pre});
+    c.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.pre];c.querySelectorAll('[data-pm]').forEach(x=>x.checked=p.includes(x.dataset.pm));if(!c.querySelector('[data-ti]').value&&b.dataset.pre!=='بدون')c.querySelector('[data-ti]').value=b.dataset.pre;preSync(c)});
+    c.querySelectorAll('[data-pm]').forEach(x=>x.onchange=()=>preSync(c));preSync(c);
     c.querySelector('[data-save]').onclick=async()=>{
       const body={name:c.querySelector('[data-nm]').value.trim()||'موظف',title:c.querySelector('[data-ti]').value.trim(),active:c.querySelector('[data-act]').checked,perms:[...c.querySelectorAll('[data-pm]')].filter(x=>x.checked).map(x=>x.dataset.pm)};
       c.querySelector('[data-save]').disabled=true;
