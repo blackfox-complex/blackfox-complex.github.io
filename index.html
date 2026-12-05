@@ -338,7 +338,7 @@ function render(){
   const tabs=STAFF_TABS.filter(t=>tabOk(t[0]));
   if(!tabs.length){$('#nav').style.display='none';app.innerHTML='<div class="empty">الحساب ده لسه معندوش صلاحيات. كلّم المدير يفعّلها لك.</div>';return}
   if(!tabs.some(t=>t[0]===tab))tab=tabs[0][0];
-  if(tab==='cafe'){if(cafeSub==='pos'&&!can('cafe'))cafeSub='stock';if(cafeSub!=='pos'&&!can('stock'))cafeSub='pos'}
+  if(tab==='cafe'){if(cafeSub==='pos'&&!can('cafe'))cafeSub='stock';if(cafeSub!=='pos'&&cafeSub!=='tables'&&!can('stock'))cafeSub='pos';if(cafeSub==='tables'&&!can('cafe'))cafeSub='pos'}
   $('#nav').style.display='flex';
   $('#nav').innerHTML=tabs.map(t=>`<button data-t="${t[0]}" class="${tab===t[0]?'on':''}"><span>${t[1]}</span>${t[2]}</button>`).join('');
   $('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;if(tab==='usr')usersData=null;render();scrollTo(0,0)});
@@ -662,19 +662,19 @@ function tableOrdersCard(){
 function viewTables(){
   if(!tbls)return '<div class="spin">جارٍ التحميل...</div>';
   const lastMonth=(()=>{const d=new Date();d.setMonth(d.getMonth()-1);return d.toISOString().slice(0,10)})();
-  return `<div class="card"><h2><span>🪑 ترابيزات الكافيه</span><button class="btn sm" id="addTable">＋ ترابيزة جديدة</button></h2>
+  return `<div class="card"><h2><span>🪑 ترابيزات الكافيه</span>${S.role==='manager'?'<button class="btn sm" id="addTable">＋ ترابيزة جديدة</button>':''}</h2>
   <div class="note">كل ترابيزة ليها كيو آر ورابط خاص بيها. العميل بيمسح الكود، بيطلب، والطلب بيوصل الكاشير فورًا برقم الترابيزة.</div></div>
-  <div class="card">${tbls.map(t=>{const n=ordersOfTable(t.id).length;return `<div class="li"><div><b>ترابيزة ${esc(t.label)}</b><small>${n?n+' طلب مفتوح':'مفيش طلبات'}${t.active===false?' · موقوفة':''}</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sec sm" data-tqr="${t.id}">QR</button><button class="btn sec sm" data-tlink="${t.id}">الرابط</button><button class="btn sec sm" data-tnew="${t.id}">تجديد</button><button class="btn bad sm" data-tdel="${t.id}">حذف</button></div></div>`}).join('')||'<div class="empty">مفيش ترابيزات</div>'}</div>
-  <div class="card"><h2><span>🧹 مسح سجلات طلبات قديمة</span></h2>
+  <div class="card">${tbls.map(t=>{const n=ordersOfTable(t.id).length;return `<div class="li"><div><b>ترابيزة ${esc(t.label)}</b><small>${n?n+' طلب مفتوح':'مفيش طلبات'}${t.active===false?' · موقوفة':''}</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sec sm" data-tqr="${t.id}">QR</button><button class="btn sec sm" data-tlink="${t.id}">الرابط</button>${S.role==='manager'?`<button class="btn sec sm" data-tnew="${t.id}">تجديد</button><button class="btn bad sm" data-tdel="${t.id}">حذف</button>`:''}</div></div>`}).join('')||'<div class="empty">مفيش ترابيزات</div>'}</div>
+  ${S.role==='manager'?`<div class="card"><h2><span>🧹 مسح سجلات طلبات قديمة</span></h2>
     <div class="note">بيمسح طلبات الترابيزات المدفوعة أو الملغية بس، في الفترة اللي تختارها. الحجوزات والمدفوعات والمخزن والتقارير مش بتتأثر.</div>
     <div class="grid2"><div><label>من</label><input type="date" id="pg_from" value="${lastMonth}"></div><div><label>إلى</label><input type="date" id="pg_to" value="${lastMonth}"></div></div>
     <button class="btn sec full" id="pg_count" style="margin-top:8px">احسب عدد الطلبات</button>
     <div id="pg_info" class="note" style="margin-top:8px"></div>
     <button class="btn bad full" id="pg_go" style="margin-top:8px;display:none">مسح الطلبات دي</button>
-  </div>`;
+  </div>`:''}`;
 }
 function bindTables(){
-  $('#addTable').onclick=()=>{
+  if($('#addTable'))$('#addTable').onclick=()=>{
     const n=(tbls||[]).length+1;
     sheet('ترابيزة جديدة',`<label>رقم أو اسم الترابيزة</label><input id="tb_l" value="${n}" placeholder="11"><button class="btn full" id="tb_ok" style="margin-top:12px">إضافة</button>`,()=>{
       $('#tb_ok').onclick=async()=>{const l=$('#tb_l').value.trim()||String(n);$('#tb_ok').disabled=true;
