@@ -145,6 +145,12 @@ nav button{min-width:0;padding-left:1px;padding-right:1px}
 .hbar .n{flex:0 0 auto}.hbar .x{flex:0 0 auto}.hbar .v{min-width:0}
 input,select,textarea{max-width:100%}
 .tag{white-space:normal;line-height:1.35;max-width:100%;display:inline-block;text-align:center}
+/* ---- password show/hide (all password fields) ---- */
+.pw{position:relative;display:block;width:100%}
+.pw input{padding-left:46px!important}
+.pwt{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;min-height:0!important;border:0;background:none;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;color:var(--mut);border-radius:8px;z-index:2}
+.pwt svg{width:20px;height:20px;display:block}
+.pwt:active{opacity:.55}
 </style>
 </head>
 <body>
@@ -292,7 +298,7 @@ const tabOk=t=>({cal:can('cal'),book:can('book'),cafe:can('cafe')||can('stock'),
 function viewLogin(){
   return `<div class="login card"><h2 style="justify-content:center">تسجيل دخول الموظفين</h2>
   <label>اسم المستخدم</label><input id="lg_e" class="ltr" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="text-align:right">
-  <label>كلمة السر</label><input id="lg_p" type="password" class="ltr" autocomplete="current-password" style="text-align:right">
+  <label>كلمة السر</label><div class="pw"><input id="lg_p" type="password" class="ltr" autocomplete="current-password" data-pwt style="text-align:right"></div>
   <div id="lg_err" class="msg err" style="display:none"></div>
   <button class="btn full" id="lg_go" style="margin-top:12px">دخول</button>
   <div class="note" style="text-align:center;margin-top:14px"><a href="#customer" style="color:var(--pri);font-weight:700">عرض المواعيد المتاحة (للعملاء)</a></div></div>`;
@@ -675,7 +681,7 @@ function viewUsers(){
   return h;
 }
 function staffForm(){
-  sheet('إضافة موظف جديد',`<label>اسم المستخدم (إنجليزي بدون مسافات)</label><input id="n_u" class="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="reception2" style="text-align:right"><label>كلمة السر (6 حروف على الأقل)</label><input id="n_p" class="ltr" style="text-align:right"><label>الاسم</label><input id="n_n" placeholder="أحمد"><label>المسمى</label><input id="n_t" placeholder="استقبال"><label>جاهز (قالب):</label><div class="chips">${Object.keys(PRESETS).map(k=>`<button class="chip" data-pre="${k}">${k}</button>`).join('')}</div>${MODS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin:6px 0"><input type="checkbox" data-pm="${k}" style="width:auto">${l}</label>`).join('')}<div class="note">سلّم الموظف اسم المستخدم وكلمة السر (مثلاً على واتساب). تقدر تغيّر صلاحياته أو كلمة سره بعد كده.</div><button class="btn full" id="ok" style="margin-top:12px">إنشاء الحساب</button>`,()=>{
+  sheet('إضافة موظف جديد',`<label>اسم المستخدم (إنجليزي بدون مسافات)</label><input id="n_u" class="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="reception2" style="text-align:right"><label>كلمة السر (6 حروف على الأقل)</label><div class="pw"><input id="n_p" type="password" class="ltr" autocomplete="new-password" data-pwt style="text-align:right"></div><label>الاسم</label><input id="n_n" placeholder="أحمد"><label>المسمى</label><input id="n_t" placeholder="استقبال"><label>جاهز (قالب):</label><div class="chips">${Object.keys(PRESETS).map(k=>`<button class="chip" data-pre="${k}">${k}</button>`).join('')}</div>${MODS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin:6px 0"><input type="checkbox" data-pm="${k}" style="width:auto">${l}</label>`).join('')}<div class="note">سلّم الموظف اسم المستخدم وكلمة السر (مثلاً على واتساب). تقدر تغيّر صلاحياته أو كلمة سره بعد كده.</div><button class="btn full" id="ok" style="margin-top:12px">إنشاء الحساب</button>`,()=>{
     const m=$('#modal');
     m.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.pre];m.querySelectorAll('[data-pm]').forEach(x=>x.checked=p.includes(x.dataset.pm));if(!$('#n_t').value&&b.dataset.pre!=='بدون')$('#n_t').value=b.dataset.pre});
     $('#ok').onclick=async()=>{$('#ok').disabled=true;try{await api('/rest/v1/rpc/create_staff',{method:'POST',body:JSON.stringify({p_username:$('#n_u').value,p_password:$('#n_p').value,p_name:$('#n_n').value,p_title:$('#n_t').value,p_perms:[...m.querySelectorAll('[data-pm]')].filter(x=>x.checked).map(x=>x.dataset.pm)})});m.innerHTML='';await loadUsers();render();toast('تم إنشاء الحساب ✔')}catch(e){toast(e.message);$('#ok').disabled=false}};
@@ -683,7 +689,42 @@ function staffForm(){
 }
 function bindUsers(){
   if($('#addStaff'))$('#addStaff').onclick=staffForm;
-  document.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>{const id=b.closest('[data-u]').dataset.u;sheet('تغيير كلمة السر',`<label>كلمة السر الجديدة (6 حروف على الأقل)</label><input id="np" class="ltr" style="text-align:right"><button class="btn full" id="ok" style="margin-top:12px">حفظ</button>`,()=>{$('#ok').onclick=async()=>{$('#ok').disabled=true;try{await api('/rest/v1/rpc/set_staff_password',{method:'POST',body:JSON.stringify({p_id:id,p_password:$('#np').value})});$('#modal').innerHTML='';toast('تم تغيير كلمة السر ✔')}catch(e){toast(e.message);$('#ok').disabled=false}}})});
+  document.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>{
+    const card=b.closest('[data-u]');const id=card.dataset.u;
+    const uname=((card.querySelector('small.ltr')||{}).textContent||'').trim();
+    const nmIn=card.querySelector('[data-nm]');const nm=((nmIn?nmIn.value:uname)||uname).trim();
+    sheet('تغيير كلمة السر',`
+      <div class="note" style="margin-top:0">الموظف: <b>${esc(nm)}</b>${uname?' · <span class="ltr">'+esc(uname)+'</span>':''}</div>
+      <label>كلمة السر الحالية</label><div class="pw"><input id="np_old" type="password" class="ltr" autocomplete="current-password" data-pwt style="text-align:right"></div>
+      <label>كلمة السر الجديدة (6 حروف على الأقل)</label><div class="pw"><input id="np_new" type="password" class="ltr" autocomplete="new-password" data-pwt style="text-align:right"></div>
+      <div id="np_err" class="msg err" style="display:none"></div>
+      <div id="np_done" class="msg ok" style="display:none"></div>
+      <button class="btn full" id="ok" style="margin-top:12px">حفظ</button>`,()=>{
+      const err=$('#np_err'),done=$('#np_done'),btn=$('#ok');
+      const bad=t=>{done.style.display='none';err.textContent=t;err.style.display='block'};
+      btn.onclick=async()=>{
+        err.style.display='none';done.style.display='none';
+        const oldp=$('#np_old').value,newp=$('#np_new').value;
+        if(!oldp){bad('اكتب كلمة السر الحالية الأول');$('#np_old').focus();return}
+        if(newp.length<6){bad('كلمة السر الجديدة لازم 6 حروف على الأقل');$('#np_new').focus();return}
+        if(newp===oldp){bad('كلمة السر الجديدة لازم تكون مختلفة عن الحالية');return}
+        btn.disabled=true;btn.textContent='جارٍ الحفظ...';
+        const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
+        try{
+          const r=await fetch(SB+'/rest/v1/rpc/set_staff_password_checked',{method:'POST',signal:ctl.signal,headers:{apikey:AK,'Content-Type':'application/json',Authorization:'Bearer '+(sess&&sess.access_token)},body:JSON.stringify({p_id:id,p_old:oldp,p_new:newp})});
+          const tx=await r.text();let j=null;try{j=tx?JSON.parse(tx):null}catch(e){}
+          if(!r.ok)throw new Error(errMsg(j,r));
+          btn.textContent='تم الحفظ';done.textContent='تم تغيير كلمة السر ✔';done.style.display='block';toast('تم تغيير كلمة السر ✔');
+          setTimeout(()=>{const m=$('#modal');if(m)m.innerHTML=''},1500);
+        }catch(e){
+          bad(e&&e.name==='AbortError'?'السيرفر ماردّش في الوقت، جرّب تاني':((e&&e.message)||'تعذّر الحفظ، جرّب تاني'));
+        }finally{
+          clearTimeout(to);
+          if(document.body.contains(btn)&&btn.textContent==='جارٍ الحفظ...'){btn.disabled=false;btn.textContent='حفظ'}
+        }
+      };
+    });
+  });
   document.querySelectorAll('[data-u]').forEach(c=>{
     c.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.pre];c.querySelectorAll('[data-pm]').forEach(x=>x.checked=p.includes(x.dataset.pm));if(!c.querySelector('[data-ti]').value&&b.dataset.pre!=='بدون')c.querySelector('[data-ti]').value=b.dataset.pre});
     c.querySelector('[data-save]').onclick=async()=>{
@@ -849,6 +890,30 @@ bindCafe=function(){
 const _rnd0=render;render=function(){_rnd0();document.querySelectorAll('.chips').forEach(c=>c.classList.toggle('of',c.scrollWidth>c.clientWidth+2));};
 
 render();
+</script>
+<script>
+(function(){
+  var EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M1 1l22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>';
+  function pwify(){
+    document.querySelectorAll('input[data-pwt]').forEach(function(i){
+      if(i.dataset.pwdone)return; i.dataset.pwdone='1';
+      var host=i.closest('.pw')||i.parentNode;
+      var b=document.createElement('button'); b.type='button'; b.className='pwt';
+      b.setAttribute('aria-label','إظهار كلمة السر'); b.title='إظهار كلمة السر'; b.innerHTML=EYE;
+      b.onclick=function(e){e.preventDefault();
+        var show=i.type==='password'; i.type=show?'text':'password';
+        b.innerHTML=show?OFF:EYE;
+        var l=show?'إخفاء كلمة السر':'إظهار كلمة السر'; b.setAttribute('aria-label',l); b.title=l;
+      };
+      host.appendChild(b);
+    });
+  }
+  window.pwify=pwify;
+  new MutationObserver(function(){pwify()}).observe(document.documentElement,{childList:true,subtree:true});
+  document.addEventListener('DOMContentLoaded',pwify);
+  pwify();
+})();
 </script>
 </body>
 </html>
