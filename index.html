@@ -109,6 +109,15 @@ header .row{min-height:58px}
 header .logo{max-width:72vw;object-fit:contain}
 header .logo{height:54px;display:block}
 .hbtn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:6px 10px;font:inherit;font-size:12px}
+.usrmenu{position:relative}
+.usrbtn{display:flex;align-items:center;gap:5px;padding:4px 7px}
+.usrbtn .ava{width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:1}
+.usrbtn .car{font-size:10px;color:var(--mut);line-height:1}
+.umenu{position:absolute;top:calc(100% + 6px);inset-inline-end:0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 26px rgba(0,0,0,.16);min-width:186px;padding:6px;z-index:30;display:flex;flex-direction:column;gap:2px}
+.umenu[hidden]{display:none}
+.umenu button{border:0;background:#fff;text-align:right;padding:11px 12px;border-radius:9px;font:inherit;font-size:14px;color:var(--ink);white-space:nowrap}
+.umenu button:active{background:#f4f4f4}
+.umenu button.out{color:var(--bad)}
 .sub{color:var(--mut);opacity:1}
 .login{max-width:380px;margin:24px auto}
 .login img{display:block;margin:0 auto 14px;width:70%;max-width:260px}
@@ -332,7 +341,11 @@ function render(){
   }
   if(!sess){hr_.innerHTML='';$('#subL').textContent='نظام إدارة النادي · بالجنيه المصري · توقيت القاهرة';$('#roleBox').textContent='';$('#nav').style.display='none';app.className='login-wrap';app.innerHTML=viewLogin();bindLogin();return}
   if(!S.role){S.role=sess.role||null;S.name=sess.name||'';S.title=sess.title||'';S.perms=sess.perms||[]}
-  hr_.innerHTML=`<button class="hbtn" id="myPw" title="تغيير كلمة السر" style="font-size:12px;padding:8px 10px">كلمة السر</button><button class="hbtn" id="lo">خروج</button>`;$('#myPw').onclick=()=>selfPwSheet();$('#lo').onclick=()=>doLogout();
+  hr_.innerHTML=`<div class="usrmenu"><button class="hbtn usrbtn" id="usrBtn" aria-haspopup="true" aria-expanded="false" title="${esc(S.name||'')}"><span class="ava">${esc(((S.name||'م').trim().charAt(0))||'م')}</span><span class="car">▾</span></button><div class="umenu" id="usrMenu" hidden><button id="myPw">🔑 تغيير كلمة السر</button><button id="lo" class="out">🚪 خروج</button></div></div>`;
+  const _ub=$('#usrBtn'),_um=$('#usrMenu');
+  _ub.onclick=e=>{e.stopPropagation();_um.hidden=!_um.hidden;_ub.setAttribute('aria-expanded',String(!_um.hidden))};
+  $('#myPw').onclick=()=>{_um.hidden=true;selfPwSheet()};$('#lo').onclick=()=>doLogout();
+  if(!window.__umB){window.__umB=1;document.addEventListener('click',e=>{const m=document.getElementById('usrMenu');if(m&&!e.target.closest('.usrmenu'))m.hidden=true})}
   $('#subL').textContent='أهلاً '+S.name+(S.title?' · '+S.title:'');$('#roleBox').textContent='';
   if(tab==='cafe'&&sess){if(!tbls)loadTables().then(render).catch(()=>{});if(!cords)loadOrders().then(render).catch(()=>{});cafeWatch()}
   if(!loaded){$('#nav').style.display='none';app.innerHTML='<div class="spin">جارٍ التحميل...</div>';loadAll().then(render).catch(e=>{app.innerHTML='<div class="empty">تعذر التحميل: '+esc(e.message)+'<br><br><button class="btn" onclick="render()">إعادة المحاولة</button></div>'});return}
