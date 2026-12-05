@@ -672,12 +672,12 @@ function viewUsers(){
   if(!usersData){loadUsers().then(()=>{if(tab==='usr')render()}).catch(e=>toast(e.message));return '<div class="spin">جارٍ التحميل...</div>'}
   let h=`<div class="card"><b>👥 صلاحيات الموظفين</b><div class="note">اختار لكل موظف يشوف إيه. التعديل بيتطبق فورًا على جهازه. المدير بيشوف كل حاجة دايمًا.</div><button class="btn full" id="addStaff" style="margin-top:10px">＋ إضافة موظف جديد</button></div>`;
   h+=usersData.map(u=>{
-    if(u.role==='manager')return `<div class="card"><h2><span>🔑 ${esc(u.name)}</span><span class="tag paid">${esc(u.title||'مدير')}</span></h2><div class="note">صلاحيات كاملة (لا يمكن تعديلها).</div></div>`;
+    if(u.role==='manager')return `<div class="card"><h2><span>🔑 ${esc(u.name)}</span><span class="tag paid">${esc(u.title||'مدير')}</span></h2><div class="note">صلاحيات كاملة (لا يمكن تعديلها).</div><button class="btn sec full" data-self style="margin-top:8px">🔑 تغيير كلمة السر</button></div>`;
     return `<div class="card" data-u="${u.id}"><h2><span>👤 ${esc(u.name)} <small style="color:var(--mut);font-weight:400" class="ltr">${esc(u.username||'')}</small></span><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" data-act ${u.active?'checked':''} style="width:auto"> مفعّل</label></h2>
     <div class="grid2"><div><label>الاسم</label><input data-nm value="${esc(u.name)}"></div><div><label>المسمى</label><input data-ti value="${esc(u.title)}" placeholder="مثال: استقبال"></div></div>
     <label>جاهز (قالب):</label><div class="chips">${Object.keys(PRESETS).map(k=>`<button class="chip" data-pre="${k}">${k}</button>`).join('')}</div>
     ${MODS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin:6px 0"><input type="checkbox" data-pm="${k}" ${(u.perms||[]).includes(k)?'checked':''} style="width:auto">${l}</label>`).join('')}
-    <button class="btn full" data-save style="margin-top:8px">حفظ</button><button class="btn sec full" data-pw style="margin-top:8px">🔑 تغيير كلمة السر</button></div>`}).join('');
+    <button class="btn full" data-save style="margin-top:8px">حفظ</button><button class="btn sec full" data-pw style="margin-top:8px">🔑 تغيير كلمة السر</button><button class="btn sec full" data-del style="margin-top:8px;border-color:var(--bad);color:var(--bad)">🗑️ حذف الموظف</button></div>`}).join('');
   return h;
 }
 function staffForm(){
@@ -689,39 +689,81 @@ function staffForm(){
 }
 function bindUsers(){
   if($('#addStaff'))$('#addStaff').onclick=staffForm;
+  const pwPost=(rpc,body,ctl)=>fetch(SB+'/rest/v1/rpc/'+rpc,{method:'POST',signal:ctl.signal,headers:{apikey:AK,'Content-Type':'application/json',Authorization:'Bearer '+(sess&&sess.access_token)},body:JSON.stringify(body)}).then(async r=>{const tx=await r.text();let j=null;try{j=tx?JSON.parse(tx):null}catch(e){}if(!r.ok)throw new Error(errMsg(j,r));return j});
+  const pwSave=async(btn,err,done,ctl,to,rpc,body,okMsg,onOk)=>{
+    try{
+      await pwPost(rpc,body,ctl);
+      btn.textContent='تم الحفظ';done.textContent=okMsg;done.style.display='block';toast(okMsg);
+      if(onOk)onOk();
+    }catch(e){
+      done.style.display='none';
+      err.textContent=(e&&e.name==='AbortError')?'السيرفر ماردّش في الوقت، جرّب تاني':((e&&e.message)||'تعذّر الحفظ، جرّب تاني');
+      err.style.display='block';
+      btn.disabled=false;btn.textContent='حفظ';
+    }finally{clearTimeout(to)}
+  };
   document.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>{
     const card=b.closest('[data-u]');const id=card.dataset.u;
     const uname=((card.querySelector('small.ltr')||{}).textContent||'').trim();
     const nmIn=card.querySelector('[data-nm]');const nm=((nmIn?nmIn.value:uname)||uname).trim();
     sheet('تغيير كلمة السر',`
       <div class="note" style="margin-top:0">الموظف: <b>${esc(nm)}</b>${uname?' · <span class="ltr">'+esc(uname)+'</span>':''}</div>
-      <label>كلمة السر الحالية</label><div class="pw"><input id="np_old" type="password" class="ltr" autocomplete="current-password" data-pwt style="text-align:right"></div>
       <label>كلمة السر الجديدة (6 حروف على الأقل)</label><div class="pw"><input id="np_new" type="password" class="ltr" autocomplete="new-password" data-pwt style="text-align:right"></div>
       <div id="np_err" class="msg err" style="display:none"></div>
       <div id="np_done" class="msg ok" style="display:none"></div>
       <button class="btn full" id="ok" style="margin-top:12px">حفظ</button>`,()=>{
       const err=$('#np_err'),done=$('#np_done'),btn=$('#ok');
       const bad=t=>{done.style.display='none';err.textContent=t;err.style.display='block'};
-      btn.onclick=async()=>{
+      btn.onclick=()=>{
         err.style.display='none';done.style.display='none';
-        const oldp=$('#np_old').value,newp=$('#np_new').value;
-        if(!oldp){bad('اكتب كلمة السر الحالية الأول');$('#np_old').focus();return}
-        if(newp.length<6){bad('كلمة السر الجديدة لازم 6 حروف على الأقل');$('#np_new').focus();return}
-        if(newp===oldp){bad('كلمة السر الجديدة لازم تكون مختلفة عن الحالية');return}
+        const np=$('#np_new').value;
+        if(np.length<6){bad('كلمة السر الجديدة لازم 6 حروف على الأقل');$('#np_new').focus();return}
         btn.disabled=true;btn.textContent='جارٍ الحفظ...';
         const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
-        try{
-          const r=await fetch(SB+'/rest/v1/rpc/set_staff_password_checked',{method:'POST',signal:ctl.signal,headers:{apikey:AK,'Content-Type':'application/json',Authorization:'Bearer '+(sess&&sess.access_token)},body:JSON.stringify({p_id:id,p_old:oldp,p_new:newp})});
-          const tx=await r.text();let j=null;try{j=tx?JSON.parse(tx):null}catch(e){}
-          if(!r.ok)throw new Error(errMsg(j,r));
-          btn.textContent='تم الحفظ';done.textContent='تم تغيير كلمة السر ✔';done.style.display='block';toast('تم تغيير كلمة السر ✔');
-          setTimeout(()=>{const m=$('#modal');if(m)m.innerHTML=''},1500);
-        }catch(e){
-          bad(e&&e.name==='AbortError'?'السيرفر ماردّش في الوقت، جرّب تاني':((e&&e.message)||'تعذّر الحفظ، جرّب تاني'));
-        }finally{
-          clearTimeout(to);
-          if(document.body.contains(btn)&&btn.textContent==='جارٍ الحفظ...'){btn.disabled=false;btn.textContent='حفظ'}
-        }
+        pwSave(btn,err,done,ctl,to,'set_staff_password',{p_id:id,p_password:np},'تم تغيير كلمة السر ✔',()=>{const m=$('#modal'),mine=m.firstElementChild;setTimeout(()=>{if(m.firstElementChild===mine)m.innerHTML=''},1500)});
+      };
+    });
+  });
+  document.querySelectorAll('[data-self]').forEach(b=>b.onclick=()=>{
+    sheet('تغيير كلمة السر',`
+      <div class="note" style="margin-top:0">كلمة سرك انت. اكتب كلمة السر الحالية الأول.</div>
+      <label>كلمة السر الحالية</label><div class="pw"><input id="sp_old" type="password" class="ltr" autocomplete="current-password" data-pwt style="text-align:right"></div>
+      <label>كلمة السر الجديدة (6 حروف على الأقل)</label><div class="pw"><input id="sp_new" type="password" class="ltr" autocomplete="new-password" data-pwt style="text-align:right"></div>
+      <div id="sp_err" class="msg err" style="display:none"></div>
+      <div id="sp_done" class="msg ok" style="display:none"></div>
+      <button class="btn full" id="ok" style="margin-top:12px">حفظ</button>`,()=>{
+      const err=$('#sp_err'),done=$('#sp_done'),btn=$('#ok');
+      const bad=t=>{done.style.display='none';err.textContent=t;err.style.display='block'};
+      btn.onclick=()=>{
+        err.style.display='none';done.style.display='none';
+        const op=$('#sp_old').value,np=$('#sp_new').value;
+        if(!op){bad('اكتب كلمة السر الحالية الأول');$('#sp_old').focus();return}
+        if(np.length<6){bad('كلمة السر الجديدة لازم 6 حروف على الأقل');$('#sp_new').focus();return}
+        btn.disabled=true;btn.textContent='جارٍ الحفظ...';
+        const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
+        pwSave(btn,err,done,ctl,to,'change_own_password',{p_old:op,p_new:np},'تم تغيير كلمة السر ✔',()=>{const m=$('#modal'),mine=m.firstElementChild;setTimeout(()=>{if(m.firstElementChild===mine)m.innerHTML=''},1500)});
+      };
+    });
+  });
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
+    const card=b.closest('[data-u]');const id=card.dataset.u;
+    const uname=((card.querySelector('small.ltr')||{}).textContent||'').trim();
+    const nmIn=card.querySelector('[data-nm]');const nm=((nmIn?nmIn.value:uname)||uname).trim();
+    sheet('حذف الموظف',`
+      <div class="msg err" style="display:block">هتحذف <b>${esc(nm)}</b>${uname?' ('+esc(uname)+')':''} نهائيًا. حسابه هيتقفل ومش هيعرف يدخل تاني، ومش هيرجع. الحجوزات والمدفوعات والمخزن اللي باسمه هتفضل موجودة زي ما هي.</div>
+      <button class="btn full" id="del_go" style="margin-top:12px;background:var(--bad)">تأكيد الحذف</button>
+      <div id="del_err" class="msg err" style="display:none"></div>`,()=>{
+      const btn=$('#del_go'),err=$('#del_err');
+      btn.onclick=()=>{
+        err.style.display='none';btn.disabled=true;btn.textContent='جارٍ الحذف...';
+        const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
+        pwPost('delete_staff',{p_id:id},ctl).then(async()=>{
+          const m=$('#modal');if(m)m.innerHTML='';toast('تم حذف '+nm);
+          try{await loadUsers();render()}catch(e){toast(e.message)}
+        }).catch(e=>{
+          err.textContent=(e&&e.name==='AbortError')?'السيرفر ماردّش في الوقت، جرّب تاني':((e&&e.message)||'تعذّر الحذف');
+          err.style.display='block';btn.disabled=false;btn.textContent='تأكيد الحذف';
+        }).finally(()=>clearTimeout(to));
       };
     });
   });
