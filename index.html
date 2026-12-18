@@ -180,7 +180,46 @@ input,select,textarea{max-width:100%}
 .qcard .qn{font-weight:800;font-size:20px;margin-bottom:8px;color:var(--ink)}
 .qcard svg{width:230px;height:230px;max-width:100%}
 .qcard .qu{font-size:11px;color:var(--mut);word-break:break-all;direction:ltr;margin-top:8px}
+/* ---- طباعة الإيصالات والتذاكر ---- */
+#printArea{display:none}
+@media print{
+  html,body{margin:0!important;padding:0!important;background:#fff!important}
+  body>*{display:none!important}
+  #printArea{display:block!important;position:static!important;left:auto!important;top:auto!important;width:var(--pw,72mm);margin:0;padding:0;background:#fff}
+  #printArea .tk,#printArea .rc{border:0;border-radius:0;box-shadow:none;margin:0}
+  #printArea .tk{page-break-after:always;page-break-inside:avoid}
+  #printArea .tk:last-child{page-break-after:auto}
+  #printArea.a4 .tk{page-break-after:auto;margin:0 0 6mm}
+}
+.tk{width:var(--pw,72mm);background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0 auto 6mm;page-break-inside:avoid}
+.tk-top{height:3px;background:var(--brand)}
+.tk-in{padding:9px 10px 8px}
+.tk-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.tk-kind{font-size:11px;font-weight:700}
+.tk-type{font-size:10px;font-weight:700;color:#fff;background:var(--pool);border-radius:6px;padding:1px 7px}
+.tk-type.ch{background:var(--cafe)}
+.tk-body{display:flex;gap:8px;align-items:flex-start}
+.tk-qr{width:70px;height:70px;flex:0 0 auto}
+.tk-qr svg{width:100%;height:100%;display:block}
+.tk-det{flex:1;min-width:0}
+.tk-kv{display:flex;justify-content:space-between;font-size:11px;line-height:1.75;gap:6px}
+.tk-kv b{font-weight:700}
+.tk-cut{border-top:1px dashed #cfd6de;margin:8px 0 6px}
+.tk-ft{display:flex;justify-content:space-between;font-size:9.5px;color:var(--mut);gap:6px}
+.tk-ft b{color:var(--ink)}
+.rc{width:var(--pw,72mm);background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0 auto 6mm}
+.rc-top{height:3px;background:var(--brand)}
+.rc-in{padding:10px 10px 9px}
+.rc-hd{text-align:center;font-size:12px;font-weight:700;letter-spacing:.5px;color:var(--mut);margin-bottom:6px}
+.rc-hr{border-top:1px dashed #cfd6de;margin:6px 0}
+.rc-kv{display:flex;justify-content:space-between;font-size:11px;line-height:1.7}
+.rc-it{display:flex;justify-content:space-between;gap:6px;font-size:11.5px;padding:2px 0}
+.rc-tot{display:flex;justify-content:space-between;font-size:15px;font-weight:700}
+.rc-pay{display:inline-block;border:1px solid var(--pri);color:var(--pri);background:var(--pri2);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700}
+.rc-ft{text-align:center;font-size:10.5px;color:var(--mut)}
+.tkprev{background:#eef1f4;border-radius:12px;padding:12px;max-height:46vh;overflow:auto;margin-top:8px}
 </style>
+
 </head>
 <body>
 <header>
@@ -191,6 +230,7 @@ input,select,textarea{max-width:100%}
 <nav id="nav"></nav>
 <div id="modal"></div>
 <div id="qrprint"></div>
+<div id="printArea"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script>
@@ -275,7 +315,7 @@ async function loadAll(){
   S.stock=st.map(s=>({id:s.id,name:s.name,unit:s.unit,qty:+s.qty,min:+s.min,target:+s.target}));
   S.cafeItems=ci.map(c=>({id:c.id,name:c.name,price:+c.price,stockId:c.stock_id||'',per:+c.per}));
   S.stockLog=lg.reverse().map(l=>({id:l.id,date:l.date,sid:l.stock_id,delta:+l.delta,why:l.why}));
-  if(cg&&cg[0])S.cfg={...DEF_CFG,...cg[0].data};
+  if(cg&&cg[0])S.cfg={...DEF_CFG,...cg[0].data};applyPaper();
   loaded=true;
 }
 async function loadCust(){
@@ -520,6 +560,92 @@ function openNew(unit,d,pre={}){
   draw();
 }
 
+/* ==== PRINT-PORT START ==== */
+function paperOf(){return (S&&S.cfg&&S.cfg.printPaper)||'80'}
+function paperW(){const p=paperOf();return p==='58'?48:(p==='a4'?180:72)}
+function paperLabel(){const p=paperOf();return p==='58'?'رول 58mm':(p==='a4'?'ورق A4':'رول 80mm')}
+function applyPaper(){try{document.documentElement.style.setProperty('--pw',paperW()+'mm')}catch(e){}}
+function setPage(hmm){
+  const p=paperOf();let css;
+  if(p==='a4')css='@page{size:A4;margin:10mm}';
+  else css='@page{size:'+(p==='58'?'58mm':'80mm')+' '+Math.max(20,Math.round(hmm))+'mm;margin:0}';
+  let st=document.getElementById('pgStyle');
+  if(!st){st=document.createElement('style');st.id='pgStyle';document.head.appendChild(st)}
+  st.textContent=css;
+}
+function printDoc(html){
+  const a=document.getElementById('printArea');if(!a)return;
+  const q=document.getElementById('qrprint');if(q)q.innerHTML='';
+  applyPaper();
+  a.classList.toggle('a4',paperOf()==='a4');
+  a.innerHTML='<div class="pgwrap">'+html+'</div>';
+  a.style.cssText='display:block;position:absolute;left:-9999px;top:0;width:'+paperW()+'mm;background:#fff;padding:0;margin:0';
+  let hmm=60;
+  try{
+    const ns=[...a.querySelectorAll('.tk,.rc')];
+    if(ns.length){
+      const h=ns[0].getBoundingClientRect().height;
+      if(ns[0].classList.contains('tk'))hmm=h*25.4/96+3;
+      else hmm=Math.max(...ns.map(n=>n.getBoundingClientRect().height))*25.4/96+3;
+    }
+  }catch(e){}
+  setPage(hmm);
+  setTimeout(()=>{try{window.print()}catch(e){toast('الطباعة مش متاحة على الجهاز ده')}
+    setTimeout(()=>{a.style.cssText='';a.classList.remove('a4')},800)},80);
+}
+function poolTixP(b){const a=[];for(let i=0;i<(b.adult||0);i++)a.push(['بالغ',S.cfg.poolAdult]);for(let i=0;i<(b.child||0);i++)a.push(['طفل',S.cfg.poolChild]);return a}
+function tixNoP(b,i){const d=String(b.date||'').replace(/-/g,'').slice(2);return 'P-'+d+'-'+pad(i)}
+function ticketsHtml(b){
+  const list=poolTixP(b),n=list.length,ref=String(b.id||'').toUpperCase().slice(-6);
+  const ses=S.cfg.poolSessions[b.session]||[0,0];
+  if(!n)return '<div class="note">الحجز ده مش فيه تذاكر</div>';
+  return list.map(([typ,price],i)=>`<div class="tk"><div class="tk-top"></div><div class="tk-in">
+    <div class="tk-hd"><span class="tk-kind">تذكرة دخول · حمام السباحة</span><span class="tk-type ${typ==='طفل'?'ch':''}">${typ}</span></div>
+    <div class="tk-body"><div class="tk-qr">${qrSvg('BF-POOL|'+ref+'|'+pad(i+1))}</div>
+    <div class="tk-det">
+      <div class="tk-kv"><span>التاريخ</span><b>${fmtDate(b.date)}</b></div>
+      <div class="tk-kv"><span>الساعة</span><b>${hr(ses[0])} - ${hr(ses[1])}</b></div>
+      <div class="tk-kv"><span>السعر</span><b>${money(price)}</b></div>
+    </div></div>
+    <div class="tk-cut"></div>
+    <div class="tk-ft"><span>رقم التذكرة <b class="ltr">${tixNoP(b,i+1)}</b></span><span>تذكرة ${i+1} من ${n}</span></div>
+    <div class="tk-ft" style="margin-top:4px"><span>حجز <b class="ltr">${ref}</b></span><span>دخول فرد واحد</span></div>
+  </div></div>`).join('');
+}
+function ticketsSheet(b){
+  const n=(b.adult||0)+(b.child||0);
+  const ses=S.cfg.poolSessions[b.session]||[0,0];
+  sheet('تذاكر الدخول ('+n+')',`<div class="msg ok" style="display:block">تذكرة لكل فرد · ${b.adult||0} بالغ${b.child?' + '+b.child+' طفل':''} · ${hr(ses[0])} - ${hr(ses[1])}</div>
+  <div class="tkprev">${ticketsHtml(b)}</div>
+  <button class="btn full" id="prt" style="margin-top:10px">🖨️ طباعة ${n} تذكرة</button>
+  <div class="note">الطباعة على ${paperLabel()} — المقاس متظبط من الإعدادات مرة واحدة.</div>`,()=>{$('#prt').onclick=()=>printDoc(ticketsHtml(b))});
+}
+function receiptHtml(b){
+  const ref=String(b.id||'').toUpperCase().slice(-6);
+  let tm='';
+  if(b.created_at){try{tm=new Date(b.created_at).toLocaleTimeString('ar-EG-u-nu-latn',{hour:'numeric',minute:'2-digit',hour12:true})}catch(e){}}
+  const pay=(S.payments.find(p=>p.bid===b.id)||{}).method||'cash';
+  return `<div class="rc"><div class="rc-top"></div><div class="rc-in">
+    <div class="rc-hd">إيصال كافيه</div>
+    <div class="rc-hr"></div>
+    <div class="rc-kv"><span>رقم الفاتورة</span><b class="ltr">${ref}</b></div>
+    <div class="rc-kv"><span>التاريخ</span><b>${fmtDate(b.date)}</b></div>
+    ${tm?`<div class="rc-kv"><span>الوقت</span><b>${tm}</b></div>`:''}
+    <div class="rc-hr"></div>
+    <div class="rc-it"><span style="flex:1">${esc(b.items||b.name||'')}</span></div>
+    <div class="rc-hr"></div>
+    <div class="rc-tot"><span>الإجمالي</span><span>${money(b.total)}</span></div>
+    <div style="margin-top:6px"><span class="rc-pay">مدفوع ${METHODS[pay]||'كاش'}</span></div>
+    <div class="rc-hr"></div>
+    <div class="rc-ft">شكرًا لزيارتكم</div>
+  </div></div>`;
+}
+function receiptSheet(b){
+  sheet('إيصال الفاتورة',`<div class="tkprev">${receiptHtml(b)}</div>
+  <button class="btn full" id="prt" style="margin-top:10px">🖨️ طباعة الإيصال</button>
+  <div class="note">الطباعة على ${paperLabel()} — المقاس متظبط من الإعدادات مرة واحدة.</div>`,()=>{$('#prt').onclick=()=>printDoc(receiptHtml(b))});
+}
+/* ==== PRINT-PORT END ==== */
 /* ---- تفاصيل الحجز والدفع ---- */
 function openDetail(id){
   const b=S.bookings.find(x=>x.id===id);if(!b)return;
@@ -536,9 +662,12 @@ function openDetail(id){
   <h2 style="margin-top:12px;font-size:14px">سجل الدفعات</h2>
   ${ps.map(p=>`<div class="li"><div>${p.amount<0?'استرداد':'دفعة'} · ${METHODS[p.method]}<small>${p.date}</small></div><b style="color:${p.amount<0?'var(--bad)':'var(--ok)'}">${money(p.amount)}</b></div>`).join('')||'<div class="note">لسه مفيش دفعات</div>'}
   ${b.status==='active'&&remOf(b)>0&&can('pay')?`<div class="grid2" style="margin-top:8px"><div><label>مبلغ الدفعة</label><input type="number" id="pa" value="${remOf(b)}" inputmode="numeric"></div><div><label>الطريقة</label><select id="pm">${Object.entries(METHODS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div></div><button class="btn full" id="addp" style="margin-top:8px">تسجيل دفعة</button>`:''}
+  ${b.unit==='pool'&&((b.adult||0)+(b.child||0))>0&&can('book')?`<button class="btn full" id="prt" style="margin-top:10px">🖨️ تذاكر الدخول (${(b.adult||0)+(b.child||0)})</button>`:''}
+  ${b.unit==='cafe'&&(can('cafe')||can('book'))?`<button class="btn full" id="prt" style="margin-top:10px">🖨️ إيصال الكافيه</button>`:''}
   ${b.status==='active'&&can('book')?`<button class="btn bad full" id="cn" style="margin-top:10px">إلغاء الحجز</button>`:''}
   <div class="note">سياسة الإلغاء (تجريبية): الملعب وحمام السباحة بدون رسوم · عربون القاعة بيتقرر من المدير وقت الإلغاء.</div></div></div>`;
   $('#cl').onclick=()=>m.innerHTML='';$('#bg').onclick=e=>{if(e.target.id==='bg')m.innerHTML=''};
+  if($('#prt'))$('#prt').onclick=()=>{b.unit==='pool'?ticketsSheet(b):receiptSheet(b)};
   if($('#addp'))$('#addp').onclick=async()=>{const a=Math.min(+$('#pa').value||0,remOf(b));if(a<=0)return;$('#addp').disabled=true;busy=true;try{await api('/rest/v1/payments',{method:'POST',body:JSON.stringify({booking_id:id,unit:b.unit,date:todayStr(),amount:a,method:$('#pm').value})});await loadAll();busy=false;render();openDetail(id);toast('تم تسجيل الدفعة ✔')}catch(e){busy=false;toast(e.message);$('#addp').disabled=false}};
   if($('#cn'))$('#cn').onclick=async()=>{
     const refund=paid>0&&confirm('رد المبلغ المدفوع ('+money(paid)+') للعميل؟\nموافق = رد المبلغ · إلغاء = الاحتفاظ به (مثلاً العربون)');
@@ -712,7 +841,7 @@ function bindTables(){
   document.querySelectorAll('[data-tqr]').forEach(b=>b.onclick=()=>{
     const t=(tbls||[]).find(x=>x.id===b.dataset.tqr);if(!t)return;
     sheet('QR ترابيزة '+t.label,`${qrCard(t)}<button class="btn full" id="q_print" style="margin-top:10px">طباعة الكارت</button><div class="note">الكارت جاهز للطباعة والتثبيت على الترابيزة. لو الكود اتسرّب، اضغط "تجديد" وكل الكروت القديمة تبقى مش صالحة.</div>`,()=>{
-      $('#q_print').onclick=()=>{const pr=$('#qrprint');pr.innerHTML=qrCard(t);window.print()};
+      $('#q_print').onclick=()=>{const pa=document.getElementById('printArea');if(pa)pa.innerHTML='';const pr=$('#qrprint');pr.innerHTML=qrCard(t);window.print()};
     });
   });
   document.querySelectorAll('[data-tlink]').forEach(b=>b.onclick=()=>{
@@ -914,10 +1043,13 @@ function viewRep(){
   (can('rep')?`<div class="card"><h2>تصدير</h2><div class="grid2"><button class="btn sec" id="x1">⬇ الحجوزات CSV</button><button class="btn sec" id="x2">⬇ الدفعات CSV</button></div>
   ${D?`<button class="btn sec full" id="x3" style="margin-top:8px">⬇ ملخص الوحدات CSV (${D.from} → ${D.T})</button>`:''}</div>`:'')+
   (can('settings')?`<div class="card"><h2>الأسعار والإعدادات</h2><div class="grid2">${[['pitchMorning','الملعب صباحي (قبل 5م)'],['pitchEvening','الملعب مسائي'],['poolAdult','تذكرة حمام سباحة بالغ'],['poolChild','تذكرة حمام سباحة طفل'],['poolCap','سعة حمام السباحة لكل فترة'],['hallFull','القاعة يوم كامل'],['hallAM','القاعة صباحي'],['hallPM','القاعة مسائي'],['depositPct','نسبة العربون %']].map(([k,l])=>`<div><label>${l}</label><input type="number" data-cfg="${k}" value="${S.cfg[k]}" inputmode="numeric"></div>`).join('')}</div>
+  <div style="margin-top:12px"><label>مقاس الطباعة</label><select id="pp">${[['80','رول 80mm (كافيه وتذاكر)'],['58','رول 58mm'],['a4','ورق A4']].map(([v,l])=>`<option value="${v}" ${paperOf()===v?'selected':''}>${l}</option>`).join('')}</select>
+  <div class="note">بيتظبط مرة واحدة، وكل إيصال وتذكرة بيطلع على المقاس ده من غير ما حد يختار. المقاس لازم يطابق ورق الطابعة نفسها.</div></div>
   <div class="note">تغيير الأسعار بيأثر على الحجوزات الجديدة بس، وبيظهر على كل الأجهزة.</div></div>`:'');
 }
 function bindRep(){
   document.querySelectorAll('[data-r]').forEach(c=>c.onclick=()=>{repRange=+c.dataset.r;render()});
+  const ppSel=$('#pp');if(ppSel)ppSel.onchange=async()=>{const old=S.cfg.printPaper;S.cfg.printPaper=ppSel.value;try{await api('/rest/v1/config?id=eq.1',{method:'PATCH',body:JSON.stringify({data:S.cfg})});applyPaper();toast('مقاس الطباعة اتظبط على '+paperLabel()+' ✔')}catch(e){S.cfg.printPaper=old;ppSel.value=old||'80';toast(e.message)}};
   document.querySelectorAll('[data-cfg]').forEach(i=>i.onchange=async()=>{const old=S.cfg[i.dataset.cfg];S.cfg[i.dataset.cfg]=+i.value||0;try{await api('/rest/v1/config?id=eq.1',{method:'PATCH',body:JSON.stringify({data:S.cfg})});toast('تم الحفظ ✔')}catch(e){S.cfg[i.dataset.cfg]=old;i.value=old;toast(e.message)}});
   if($('#x1'))$('#x1').onclick=async()=>{try{const bk=await getAll('/rest/v1/bookings?select=*,payments(*)&order=date');csv('bookings.csv',[['الرقم','الوحدة','التاريخ','التفاصيل','العميل','الموبايل','الحالة','الإجمالي','المدفوع','المتبقي'],...bk.map(r=>{const paid=(r.payments||[]).reduce((a,p)=>a+ +p.amount,0),b=mapBk(r);return [b.id,UNITS[b.unit].s,b.date,descB(b),b.name,b.phone,b.status==='active'?'نشط':'ملغي',b.total,paid,b.status==='active'?Math.max(0,b.total-paid):0]})])}catch(e){toast(e.message)}};
   if($('#x2'))$('#x2').onclick=async()=>{try{const py=(await getAll('/rest/v1/payments?order=date')).map(mapPay);csv('payments.csv',[['الرقم','رقم الحجز','الوحدة','التاريخ','المبلغ','الطريقة'],...py.map(p=>[p.id,p.bid,UNITS[p.unit].s,p.date,p.amount,METHODS[p.method]])])}catch(e){toast(e.message)}};
@@ -1167,11 +1299,14 @@ openDetail=function(id){
   <h2 style="margin-top:12px;font-size:14px">سجل الدفعات</h2>
   ${ps.map(p=>`<div class="li"><div>${p.amount<0?'استرداد':'دفعة'} · ${METHODS[p.method]}<small>${p.date}</small></div><div style="display:flex;gap:6px;align-items:center"><b style="color:${p.amount<0?'var(--bad)':'var(--ok)'}">${money(p.amount)}</b>${CANC()&&p.amount>0&&refundLeft(b,p)>0?`<button class="btn sec sm" data-rf="${p.id}">استرداد</button>`:''}</div></div>`).join('')||'<div class="note">لسه مفيش دفعات</div>'}
   ${b.status==='active'&&remOf(b)>0&&can('pay')?`<div class="grid2" style="margin-top:8px"><div><label>مبلغ الدفعة</label><input type="number" id="pa" value="${remOf(b)}" inputmode="numeric"></div><div><label>الطريقة</label><select id="pm">${Object.entries(METHODS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div></div><button class="btn full" id="addp" style="margin-top:8px">تسجيل دفعة</button>`:''}
+  ${b.unit==='pool'&&((b.adult||0)+(b.child||0))>0&&can('book')?`<button class="btn full" id="prt" style="margin-top:10px">🖨️ تذاكر الدخول (${(b.adult||0)+(b.child||0)})</button>`:''}
+  ${b.unit==='cafe'&&(can('cafe')||can('book'))?`<button class="btn full" id="prt" style="margin-top:10px">🖨️ إيصال الكافيه</button>`:''}
   ${b.status==='active'&&CANC()?`<button class="btn bad full" id="cn" style="margin-top:10px">${b.unit==='cafe'?'إلغاء الفاتورة واسترداد المبلغ':'إلغاء الحجز'}</button>`:''}
   ${auditRows(id)}
   <div class="note">سياسة الإلغاء (تجريبية): الملعب وحمام السباحة بدون رسوم · عربون القاعة بيتقرر من المدير وقت الإلغاء.</div></div></div>`;
   $('#cl').onclick=()=>m.innerHTML='';
   $('#bg').onclick=e=>{if(e.target.id==='bg')m.innerHTML=''};
+  if($('#prt'))$('#prt').onclick=()=>{b.unit==='pool'?ticketsSheet(b):receiptSheet(b)};
   if($('#addp'))$('#addp').onclick=async()=>{const a=Math.min(+$('#pa').value||0,remOf(b));if(a<=0)return;$('#addp').disabled=true;busy=true;try{await api('/rest/v1/payments',{method:'POST',body:JSON.stringify({booking_id:id,unit:b.unit,date:todayStr(),amount:a,method:$('#pm').value})});await loadAll();busy=false;render();openDetail(id);toast('تم تسجيل الدفعة ✔')}catch(e){busy=false;toast(e.message);$('#addp').disabled=false}};
   if($('#cn'))$('#cn').onclick=()=>cancelSheet(b);
   document.querySelectorAll('[data-rf]').forEach(btn=>btn.onclick=()=>{const p=S.payments.find(x=>x.id===btn.dataset.rf);if(p)refundSheet(b,p)});
